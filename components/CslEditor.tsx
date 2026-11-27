@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { getCslWarnings, LOCATOR_LABELS, parseCslInput, renderReferences } from '../services/cslService';
 import { Citation, CitationStyle, AIProvider, CslItem, CslReference } from '../types';
 
@@ -46,11 +46,11 @@ const EXAMPLE_CSL = JSON.stringify(
 );
 
 const LANGUAGES: Record<string, string> = {
-  'zh-CN': '中文 (zh-CN)',
-  'en-US': 'English (en-US)',
-  'de-DE': 'Deutsch (de-DE)',
-  'fr-FR': 'Français (fr-FR)',
-  'ja-JP': '日本語 (ja-JP)',
+  'zh-CN': '中文',
+  'en-US': '英文',
+  'de-DE': '德文',
+  'fr-FR': '法文',
+  'ja-JP': '日文',
 };
 
 const CSL_TYPE_LABELS: Record<string, string> = {
@@ -119,6 +119,7 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
   const [dirty, setDirty] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [jsonCollapsed, setJsonCollapsed] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const parse = (value: string, autoCollapse = false) => {
     try {
@@ -233,9 +234,20 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
 
   return (
     <div className="csl-studio">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => {
+          void importFile(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+
       <div className="csl-scroll-body">
         <div
-          className={`csl-dropzone ${isDragging ? 'dragging' : ''}`}
+          className={`code-block-shell csl-shell ${items.length === 0 && !jsonCollapsed ? 'is-empty' : ''} ${isDragging ? 'dragging' : ''}`}
           onDragOver={(e) => {
             e.preventDefault();
             setIsDragging(true);
@@ -248,31 +260,26 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
             if (file) void importFile(file);
           }}
         >
-          <div className="dropzone-actions">
-            <label className="btn-secondary-sm upload-btn">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-                <path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5M3.5 13.5v2a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span>导入 Zotero CSL JSON</span>
-              <input
-                type="file"
-                accept=".json,application/json"
-                onChange={(e) => {
-                  void importFile(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-              />
-            </label>
-            <div className="dropzone-links">
+          <div className="code-block-header">
+            <span className="shell-title">题录数据</span>
+            <div className="shell-actions">
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                选择文件
+              </button>
               <button
                 type="button"
                 className="link-btn"
                 onClick={() => {
                   setJson(EXAMPLE_CSL);
+                  setJsonCollapsed(false);
                   parse(EXAMPLE_CSL, false);
                 }}
               >
-                载入多语种示例
+                载入示例
               </button>
               {items.length > 0 && (
                 <button
@@ -280,37 +287,53 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
                   className="link-btn muted"
                   onClick={() => setJsonCollapsed((v) => !v)}
                 >
-                  {jsonCollapsed ? '展开 JSON 源码' : '收起 JSON 源码'}
+                  {jsonCollapsed ? '展开' : '收起'}
+                </button>
+              )}
+              {json && (
+                <button
+                  type="button"
+                  className="link-btn muted"
+                  onClick={() => {
+                    setJson('');
+                    setItems([]);
+                    setReferences([]);
+                    setError('');
+                    setDirty(false);
+                    setJsonCollapsed(false);
+                  }}
+                >
+                  清空
                 </button>
               )}
             </div>
           </div>
 
           {!jsonCollapsed && (
-            <div className="code-editor-box">
+            <>
               <textarea
-                aria-label="CSL JSON 文献数据"
+                aria-label="题录数据"
                 className="csl-json-textarea"
                 value={json}
                 onChange={(e) => {
                   setJson(e.target.value);
                   setDirty(true);
                 }}
-                placeholder={'支持拖拽 .json 文件至此，或从 Zotero「导出条目 → CSL JSON」后粘贴：\n[\n  { "id": "1", "type": "book", "language": "zh-CN", "title": "美国行政法", ... }\n]'}
+                placeholder="粘贴或拖入文献管理软件导出的题录文件…"
                 spellCheck={false}
               />
-              <div className="code-editor-footer">
-                <span>{dirty ? 'JSON 已修改，点击右侧按钮同步更新文献（保留已填定位）' : '支持中文、英、德、法、日五语种《法学引注手册（第二版）》原生 CSL'}</span>
-                <button
-                  type="button"
-                  className={`btn-secondary-sm ${dirty ? 'highlight-border' : ''}`}
-                  disabled={!json.trim()}
-                  onClick={() => parse(json)}
-                >
-                  {items.length && dirty ? '同步 JSON 变更' : '解析 JSON 文献'}
-                </button>
-              </div>
-            </div>
+              {json.trim() && (!items.length || dirty) && (
+                <div className="code-editor-footer">
+                  <button
+                    type="button"
+                    className="btn-secondary-sm highlight-border"
+                    onClick={() => parse(json, true)}
+                  >
+                    {items.length ? '更新题录' : '解析题录'}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -324,25 +347,23 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
           <div className="csl-workbench">
             <div className="csl-batch-bar">
               <span className="csl-count-text">
-                已载入 <strong>{items.length}</strong> 篇文献 · 共 <strong>{references.length}</strong> 处脚注引用
+                {items.length} 篇文献 · {references.length} 处引用
               </span>
               <div className="csl-batch-actions">
                 <button
                   type="button"
                   className="chip-action-btn"
                   onClick={autoDetectLanguages}
-                  title="根据标题与作者文字自动补全未填 language 字段"
                 >
-                  智能识别语种{missingLangCount > 0 ? ` (${missingLangCount})` : ''}
+                  识别语种{missingLangCount > 0 ? ` (${missingLangCount})` : ''}
                 </button>
                 {missingLangCount > 0 && (
                   <button
                     type="button"
                     className="chip-action-btn"
                     onClick={fillEmptyAsChinese}
-                    title="将所有未设置 language 的文献设为 zh-CN"
                   >
-                    空缺设为中文
+                    设为中文
                   </button>
                 )}
               </div>
@@ -362,7 +383,7 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
                       <span className="ref-index">{String(index + 1).padStart(2, '0')}</span>
                       <span className="badge-tint">{CSL_TYPE_LABELS[item.type] || item.type}</span>
                       <div className="csl-ref-title" title={item.title || '未命名文献'}>
-                        <strong>{item.title || '（无标题文献 / 法律评注）'}</strong>
+                        <strong>{item.title || '（无标题文献）'}</strong>
                         {authorSummary && <span className="csl-ref-author"> · {authorSummary}</span>}
                       </div>
                       <div className="csl-ref-head-btns">
@@ -377,7 +398,6 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
                               ...prev.slice(index + 1),
                             ])
                           }
-                          title="为同一篇文献新增一处不同页码的引用"
                         >
                           + 再次引用
                         </button>
@@ -386,7 +406,6 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
                             type="button"
                             className="icon-remove-btn"
                             aria-label={`移除第 ${index + 1} 处引用`}
-                            title="移除此处引用"
                             onClick={() => setReferences((prev) => prev.filter((r) => r.key !== ref.key))}
                           >
                             ×
@@ -397,9 +416,9 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
 
                     <div className="csl-controls-grid">
                       <label className="mini-field">
-                        <span>语种规则</span>
+                        <span>语种</span>
                         <select
-                          aria-label={`第 ${index + 1} 条文献语言`}
+                          aria-label={`第 ${index + 1} 条文献语种`}
                           value={item.language || ''}
                           onChange={(e) =>
                             setItems((prev) =>
@@ -407,7 +426,7 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
                             )
                           }
                         >
-                          <option value="">默认 (English)</option>
+                          <option value="">默认（英文）</option>
                           {!Object.prototype.hasOwnProperty.call(LANGUAGES, item.language || '') && item.language && (
                             <option value={item.language}>{item.language}</option>
                           )}
@@ -420,7 +439,7 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
                       </label>
 
                       <label className="mini-field">
-                        <span>定位类型</span>
+                        <span>定位</span>
                         <select
                           aria-label={`第 ${index + 1} 处定位类型`}
                           value={ref.label}
@@ -435,19 +454,18 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
                       </label>
 
                       <label className="mini-field">
-                        <span>具体引文定位</span>
+                        <span>位置</span>
                         <input
-                          aria-label={`第 ${index + 1} 处引用定位`}
+                          aria-label={`第 ${index + 1} 处引用位置`}
                           value={ref.locator}
                           onChange={(e) => updateReference(ref.key, { locator: e.target.value })}
-                          placeholder={ref.label === 'page' ? '如 18 或 737-738' : '如 1224'}
+                          placeholder={ref.label === 'page' ? '如 18、737-738' : '如 1224'}
                         />
                       </label>
                     </div>
 
                     {previewText && (
                       <div className="csl-live-preview">
-                        <span className="preview-tag">实时预览</span>
                         <p className="preview-serif">
                           <PreviewFormatted text={previewText} />
                         </p>
@@ -457,7 +475,7 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
                     {itemWarnings.length > 0 && (
                       <div className="csl-inline-warnings">
                         {itemWarnings.map((w, wi) => (
-                          <span key={wi} className="warn-line">⚠ {w}</span>
+                          <span key={wi} className="warn-line">{w}</span>
                         ))}
                       </div>
                     )}
@@ -467,15 +485,6 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
             </div>
           </div>
         )}
-
-        <details className="csl-guide-details">
-          <summary>Zotero CSL 特殊文献字段填写说明</summary>
-          <div className="csl-guide-content">
-            <p><strong>语种识别：</strong>原样式在 <code>language</code> 留空时默认按英文排版，中文文献请设为 <code>zh-CN</code>（可点击上方“智能识别语种”一键补全）。</p>
-            <p><strong>司法案例：</strong>指导性案例填写 <code>collection-title</code>、<code>collection-number</code> 与发布年份 <code>available-date</code>；公报案例填写 <code>container-title</code>、<code>issue</code>、<code>available-date</code>；普通裁判文书填写法院 <code>authority</code>、案号 <code>number</code>、文书类型 <code>genre</code>。</p>
-            <p><strong>外文文献：</strong>德文法律评注使用 <code>chapter</code> 类型并留空标题；纪念/祝贺文集书名填入 <code>collection-title</code>。法文及英国判例建议人工复核。</p>
-          </div>
-        </details>
       </div>
 
       <button
@@ -484,7 +493,7 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
         disabled={!references.length || Boolean(livePreviews.renderError)}
         onClick={generate}
       >
-        <span>生成并写入右侧结果列表{references.length ? `（${references.length} 条）` : ''}</span>
+        <span>生成引注{references.length ? `（${references.length}）` : ''}</span>
         <span aria-hidden="true">→</span>
       </button>
     </div>

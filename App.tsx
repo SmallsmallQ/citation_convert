@@ -434,30 +434,10 @@ export default function App() {
                   <path d="M9 9h5M9 12.5h5M9 16h3" strokeLinecap="round" />
                 </svg>
               </span>
-              <span className="brand-titles">
-                <span className="brand-main">法学引注工作台</span>
-                <span className="brand-sub">smallsmallq.com</span>
-              </span>
+              <span className="brand-main">法学引注工作台</span>
             </a>
 
             <nav className="primary-nav" aria-label="主导航">
-              <button
-                type="button"
-                className={`nav-pill ${mode === 'text' ? 'active' : ''}`}
-                onClick={() => setMode('text')}
-              >
-                文本转换
-              </button>
-              <button
-                type="button"
-                className={`nav-pill ${mode === 'csl' ? 'active' : ''}`}
-                onClick={() => {
-                  setCslOpened(true);
-                  setMode('csl');
-                }}
-              >
-                CSL 精确引注
-              </button>
               <button type="button" className="nav-pill" onClick={() => setGuideOpen(true)}>
                 体例速查
               </button>
@@ -530,56 +510,9 @@ export default function App() {
       </header>
 
       <main className="page-main">
-        <section className="hero-banner" aria-label="工具简介">
-          <div className="hero-copy">
-            <h1 className="hero-heading">
-              法学文献引注整理与 <span className="highlight-text">多体例智能转换</span>
-            </h1>
-            <span className="eyebrow-pill">《法学引注手册（第二版）》· 本地规则 + Zotero CSL 五语种</span>
-          </div>
-
-          <div className="hero-presets">
-            <span className="preset-caption">快速体验示例：</span>
-            <div className="preset-chips">
-              <button
-                type="button"
-                className="pill-chip"
-                onClick={() => {
-                  setMode('text');
-                  setInput(PRESET_EXAMPLES.mixed);
-                }}
-              >
-                中英法条综合
-              </button>
-              <button
-                type="button"
-                className="pill-chip"
-                onClick={() => {
-                  setMode('text');
-                  setStyle(CitationStyle.LEGAL);
-                  setInput(PRESET_EXAMPLES.cnki);
-                }}
-              >
-                知网 GB/T 转法学脚注
-              </button>
-              <button
-                type="button"
-                className="pill-chip"
-                onClick={() => {
-                  setMode('text');
-                  setStyle(CitationStyle.LEGAL);
-                  setInput(PRESET_EXAMPLES.cases);
-                }}
-              >
-                案例·文号·公众号
-              </button>
-            </div>
-          </div>
-        </section>
-
         <div className="workspace-grid">
           {/* Left Studio Panel */}
-          <section className="surface-card input-studio" aria-label="文献输入与配置">
+          <section className="surface-card input-studio" aria-label="文献输入">
             <div className="segmented-tabs" role="tablist" aria-label="输入方式">
               <button
                 id="text-tab"
@@ -590,8 +523,7 @@ export default function App() {
                 className={mode === 'text' ? 'active' : ''}
                 onClick={() => setMode('text')}
               >
-                <span>文本批量转换</span>
-                <small>规则 + AI</small>
+                文本转换
               </button>
               <button
                 id="csl-tab"
@@ -605,15 +537,14 @@ export default function App() {
                   setMode('csl');
                 }}
               >
-                <span>Zotero CSL 精确引注</span>
-                <small>五语种免密钥</small>
+                题录导入
               </button>
             </div>
 
             <div id="text-panel" role="tabpanel" aria-labelledby="text-tab" hidden={mode !== 'text'} className="studio-body">
               <div className="config-grid">
                 <label className="field-block">
-                  <span className="field-label">目标引注体例</span>
+                  <span className="field-label">引注体例</span>
                   <select
                     value={style}
                     disabled={isLoading}
@@ -628,7 +559,7 @@ export default function App() {
                 </label>
 
                 <label className="field-block">
-                  <span className="field-label">识别与兜底引擎</span>
+                  <span className="field-label">解析方式</span>
                   <select
                     value={provider}
                     disabled={isLoading}
@@ -646,16 +577,38 @@ export default function App() {
               <div className="code-block-shell input-shell">
                 <div className="code-block-header">
                   <label htmlFor="citation-input" className="shell-title">
-                    RAW CITATIONS · 原始文献（每行一条）
+                    原始文献
                   </label>
                   <div className="shell-actions">
                     <button
                       type="button"
                       className="link-btn"
                       disabled={isLoading}
-                      onClick={() => setInput(PRESET_EXAMPLES.cnki)}
+                      onClick={() => setInput(PRESET_EXAMPLES.mixed)}
                     >
-                      载入知网示例
+                      综合示例
+                    </button>
+                    <button
+                      type="button"
+                      className="link-btn"
+                      disabled={isLoading}
+                      onClick={() => {
+                        setStyle(CitationStyle.LEGAL);
+                        setInput(PRESET_EXAMPLES.cnki);
+                      }}
+                    >
+                      知网题录
+                    </button>
+                    <button
+                      type="button"
+                      className="link-btn"
+                      disabled={isLoading}
+                      onClick={() => {
+                        setStyle(CitationStyle.LEGAL);
+                        setInput(PRESET_EXAMPLES.cases);
+                      }}
+                    >
+                      案例文号
                     </button>
                     {input && (
                       <button
@@ -679,9 +632,7 @@ export default function App() {
                   value={input}
                   disabled={isLoading}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder={
-                    '每行粘贴一条原始文献，自动剥离 [1]、①、〔1〕等序号：\n\n• 知网导出：[1]申卫星,刘云.法学研究新范式[J].法学研究,2020,42(05):3-23.\n• 粗糙引注：王名扬：《美国行政法》,中国法制出版社1995年版，第18页。\n• 外文期刊：Charles A. Reich, The New Property, 73 Yale Law Journal 733, 737-738 (1964).'
-                  }
+                  placeholder="每行一条文献，支持直接粘贴知网题录、粗略引注、法条或司法案例…"
                   onKeyDown={(e) => {
                     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                       e.preventDefault();
@@ -691,17 +642,8 @@ export default function App() {
                 />
 
                 <div className="input-status-bar">
-                  <div className="preflight-info">
-                    <span>共 <strong>{preflight.total}</strong> 条文献</span>
-                    {preflight.total > 0 && (
-                      <span className={`preflight-pill ${preflight.localMatched === preflight.total ? 'all-local' : ''}`}>
-                        {preflight.localMatched === preflight.total
-                          ? `✓ 全部命中本地规则（秒级免密钥）`
-                          : `${preflight.localMatched} 条本地直转 · ${preflight.total - preflight.localMatched} 条待模型辅助`}
-                      </span>
-                    )}
-                  </div>
-                  <span className="shortcut-hint"><kbd>⌘</kbd> + <kbd>Enter</kbd> 转换</span>
+                  <span>{lineCount > 0 ? `共 ${lineCount} 条` : ''}</span>
+                  <span className="shortcut-hint"><kbd>⌘</kbd><kbd>↵</kbd></span>
                 </div>
               </div>
 
@@ -715,7 +657,7 @@ export default function App() {
                 <div className="alert-banner warning" role="status">
                   <span>{aiBanner}</span>
                   <button type="button" className="link-btn" onClick={() => setSettingsOpen(true)}>
-                    配置密钥
+                    接口设置
                   </button>
                 </div>
               )}
@@ -726,14 +668,14 @@ export default function App() {
                 disabled={isLoading || !input.trim()}
                 onClick={() => void convert()}
               >
-                <span>{isLoading ? '正在识别与规范化引注…' : `转换引注${preflight.total ? `（${preflight.total} 条）` : ''}`}</span>
+                <span>{isLoading ? '正在转换…' : `转换引注${lineCount ? `（${lineCount}）` : ''}`}</span>
                 <span aria-hidden="true">{isLoading ? '⋯' : '→'}</span>
               </button>
             </div>
 
             <div id="csl-panel" role="tabpanel" aria-labelledby="csl-tab" hidden={mode !== 'csl'} className="studio-body">
               {cslOpened && (
-                <Suspense fallback={<div className="loading-placeholder">正在载入 CSL 渲染引擎与五语种词库…</div>}>
+                <Suspense fallback={<div className="loading-placeholder">正在载入…</div>}>
                   <CslEditor onGenerate={addResults} />
                 </Suspense>
               )}
@@ -836,7 +778,7 @@ export default function App() {
                         className={`pill-chip sm ${filterMode === 'ranked' ? 'active' : ''}`}
                         onClick={() => setFilterMode((m) => (m === 'ranked' ? 'all' : 'ranked'))}
                       >
-                        含核心标签 ({rankedCount})
+                        核心期刊 ({rankedCount})
                       </button>
                     )}
                     <label className="number-toggle">
@@ -845,7 +787,7 @@ export default function App() {
                         checked={numbered}
                         onChange={(e) => setNumbered(e.target.checked)}
                       />
-                      <span>加〔1〕序号</span>
+                      <span>〔1〕序号</span>
                     </label>
                   </div>
 
@@ -855,9 +797,9 @@ export default function App() {
                       className="btn-primary-sm"
                       disabled={!filtered.length}
                       onClick={() => void copyFormatted(buildExportLines(true), true)}
-                      title="复制到剪贴板，粘贴进 Word / WPS 时自动保留外文斜体"
+                      title="粘贴至文档时自动保留外文斜体"
                     >
-                      复制{search || filterMode !== 'all' || docTypeFilter !== 'all' ? '筛选' : '全部'}（含斜体）
+                      复制{search || filterMode !== 'all' || docTypeFilter !== 'all' ? '筛选' : '全部'}
                     </button>
                     <button
                       type="button"
@@ -873,24 +815,16 @@ export default function App() {
                       disabled={!filtered.length}
                       onClick={() => downloadFile(buildExportLines(false).join('\n'), 'txt')}
                     >
-                      TXT ↓
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-ghost-sm"
-                      disabled={!filtered.length}
-                      onClick={() => downloadFile(buildExportLines(true).join('\n'), 'md')}
-                    >
-                      MD ↓
+                      文本
                     </button>
                     <button
                       type="button"
                       className="btn-ghost-sm"
                       disabled={!filtered.length}
                       onClick={exportWordHtml}
-                      title="导出保留斜体排版的 HTML 文档，可直接用 Word 打开"
+                      title="导出保留斜体排版的文档"
                     >
-                      Word ↓
+                      文档
                     </button>
                   </div>
                 </div>
@@ -906,10 +840,7 @@ export default function App() {
                       <path d="M9 9h6M9 13h6M9 17h4" strokeLinecap="round" />
                     </svg>
                   </div>
-                  <h3>转换后的规范引注将呈现在这里</h3>
-                  <p>
-                    支持粘贴粗略参考文献、知网 GB/T 7714 题录或导入 Zotero CSL JSON。本机自动保存最近 200 条记录。
-                  </p>
+                  <h3>暂无引注结果</h3>
                   <div className="empty-actions">
                     <button
                       type="button"
@@ -920,7 +851,7 @@ export default function App() {
                         void convert(PRESET_EXAMPLES.mixed);
                       }}
                     >
-                      一键运行示例转换
+                      试用示例
                     </button>
                     {undo.length > 0 && (
                       <button
@@ -932,14 +863,14 @@ export default function App() {
                           showToast('已恢复清空前的引注记录');
                         }}
                       >
-                        ↶ 撤销刚才的清空（{undo.length} 条）
+                        撤销清空（{undo.length}）
                       </button>
                     )}
                   </div>
                 </div>
               ) : filtered.length === 0 ? (
                 <div className="empty-workbench compact">
-                  <h3>没有符合当前筛选条件的引注</h3>
+                  <h3>无匹配结果</h3>
                   <button
                     type="button"
                     className="btn-secondary-sm"
@@ -949,14 +880,13 @@ export default function App() {
                       setDocTypeFilter('all');
                     }}
                   >
-                    重置筛选条件
+                    重置筛选
                   </button>
                 </div>
               ) : (
                 filtered.map((item, index) => {
                   const isEditing = editingId === item.id;
                   const isExpanded = expandedIds.has(item.id);
-                  const sourceMeta = SOURCE_BADGES[item.source || 'rules'] || SOURCE_BADGES.rules;
                   const displayNum = numbered ? `〔${index + 1}〕` : String(index + 1).padStart(2, '0');
                   const uniqueRankTags = item.rankDetail?.tags?.length
                     ? Array.from(new Set(item.rankDetail.tags.map((t) => t.label))).map((label) => {
@@ -985,10 +915,10 @@ export default function App() {
                                 value={editingDraft}
                                 onChange={(e) => setEditingDraft(e.target.value)}
                                 rows={2}
-                                aria-label="编辑引注内容（使用 *星号* 包裹斜体）"
+                                aria-label="编辑引注内容"
                               />
                               <div className="inline-editor-bar">
-                                <span>提示：使用 <code>*Title*</code> 标记外文斜体</span>
+                                <span><code>*文字*</code> 斜体</span>
                                 <div>
                                   <button
                                     type="button"
@@ -1002,7 +932,7 @@ export default function App() {
                                     className="btn-primary-sm"
                                     onClick={() => saveEdit(item.id)}
                                   >
-                                    保存修改
+                                    保存
                                   </button>
                                 </div>
                               </div>
@@ -1018,10 +948,7 @@ export default function App() {
                               {item.docTypeLabel && item.docTypeLabel !== '待判定' && (
                                 <span className="badge-tint">{item.docTypeLabel}</span>
                               )}
-                              <span className={`meta-source ${sourceMeta.cls}`}>
-                                {item.edited ? '已手动校订' : sourceMeta.label}
-                              </span>
-                              <span className="meta-style-label">{STYLE_SHORT_LABELS[item.style]}</span>
+                              {item.edited && <span className="meta-source">已校订</span>}
 
                               {uniqueRankTags.map((tag) => (
                                 <span key={tag.label} className={`rank-pill ${tag.tone}`}>
@@ -1035,7 +962,7 @@ export default function App() {
                                   className="warning-pill"
                                   onClick={() => toggleExpand(item.id)}
                                 >
-                                  ⚠ 核对建议 ({item.warnings.length})
+                                  待核对 ({item.warnings.length})
                                 </button>
                               )}
                             </div>
@@ -1050,7 +977,6 @@ export default function App() {
                                     true,
                                   )
                                 }
-                                title="复制单条引注（粘贴到 Word 自动保留斜体）"
                               >
                                 复制
                               </button>
@@ -1068,13 +994,13 @@ export default function App() {
                                 className={`card-action-btn ${isExpanded ? 'active' : ''}`}
                                 onClick={() => toggleExpand(item.id)}
                               >
-                                {isExpanded ? '收起核对' : '原文核对'}
+                                {isExpanded ? '收起' : '原文'}
                               </button>
                               <button
                                 type="button"
                                 className="card-action-btn delete"
                                 aria-label="删除此条引注"
-                                title="删除此条引注"
+                                title="删除"
                                 onClick={() =>
                                   setHistory((prev) => prev.filter((entry) => entry.id !== item.id))
                                 }
@@ -1087,7 +1013,7 @@ export default function App() {
                           {isExpanded && (
                             <div className="code-block-shell inspect-drawer">
                               <div className="code-block-header">
-                                <span>ORIGINAL INPUT · 原始输入对照</span>
+                                <span>原始文献</span>
                                 <span>{STYLE_LABELS[item.style]}</span>
                               </div>
                               {!!item.warnings?.length && (

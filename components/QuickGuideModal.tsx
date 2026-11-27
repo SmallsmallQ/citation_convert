@@ -61,10 +61,10 @@ export default function QuickGuideModal({ open, onClose, onUseExample }: QuickGu
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索《法学引注手册（第二版）》体例，如：译著、指导案例、公众号、英文期刊…"
+            placeholder="搜索引注体例，如：译著、指导案例、公众号…"
             aria-label="搜索引注体例"
           />
-          <kbd className="kbd-badge" onClick={onClose} title="按 Esc 关闭">ESC</kbd>
+          <button type="button" className="icon-close-btn" onClick={onClose} aria-label="关闭">×</button>
         </div>
 
         <div className="guide-category-bar" role="tablist" aria-label="文献类别筛选">
@@ -112,11 +112,6 @@ export default function QuickGuideModal({ open, onClose, onUseExample }: QuickGu
               </div>
             ))
           )}
-        </div>
-
-        <div className="modal-footer">
-          <span>快捷键 <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd> 随时唤起体例速查</span>
-          <button type="button" className="btn-secondary-sm" onClick={onClose}>关闭</button>
         </div>
       </div>
     </div>
