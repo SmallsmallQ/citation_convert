@@ -138,7 +138,6 @@ export default function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [apiSettings, setApiSettings] = useState<CustomApiSettings>(loadApiSettings);
-  const [scrolled, setScrolled] = useState(false);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem(THEME_KEY);
@@ -213,19 +212,16 @@ export default function App() {
       .catch(() => {});
   };
 
-  // Sticky header shadow & global Cmd+K shortcut
+  // Global Cmd+K shortcut
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setGuideOpen((v) => !v);
       }
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, []);
@@ -446,7 +442,7 @@ export default function App() {
 
   return (
     <div className="site-shell">
-      <header className={`site-header ${scrolled ? 'is-scrolled' : ''}`}>
+      <header className="site-header">
         <div className="header-inner">
           <div className="header-left">
             <a className="brand-link" href="https://www.smallsmallq.com" target="_blank" rel="noreferrer" title="访问小Q的个人网站">
@@ -554,13 +550,10 @@ export default function App() {
       <main className="page-main">
         <section className="hero-banner" aria-label="工具简介">
           <div className="hero-copy">
-            <span className="eyebrow-text">LEGAL CITATION STUDIO · 法学引注手册（第二版）</span>
             <h1 className="hero-heading">
               法学文献引注整理与 <span className="highlight-text">多体例智能转换</span>
             </h1>
-            <p className="hero-desc">
-              内置本地确定性规则与 Zotero 原生 CSL 五语种引擎，支持知网 GB/T 7714 文献秒级互转、司法案例与发文字号规范校正、Word 斜体富文本复制及期刊核心等级核验。
-            </p>
+            <span className="eyebrow-pill">《法学引注手册（第二版）》· 本地规则 + Zotero CSL 五语种</span>
           </div>
 
           <div className="hero-presets">
@@ -1135,64 +1128,6 @@ export default function App() {
           </section>
         </div>
       </main>
-
-      <footer className="site-footer">
-        <div className="footer-inner">
-          <div className="footer-top">
-            <div className="footer-brand">
-              <div className="footer-brand-head">
-                <span className="brand-logo sm" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M5 4.5h9.5a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3v-12Z" />
-                    <path d="M9 9h5M9 12.5h5M9 16h3" strokeLinecap="round" />
-                  </svg>
-                </span>
-                <strong>小Q的个人网站 · 法学引注工作台</strong>
-              </div>
-              <p className="footer-tagline">
-                一个非典型法学生 · 在法律、技术与内容之间，持续做一些具体而长期的事情。
-              </p>
-              <p className="footer-credit">
-                CSL 模式集成《法学引注手册（第二版）》开源样式（Zeping Lee, CC BY-SA 3.0）与官方多语种词库；期刊等级数据由 easyScholar 接口驱动。
-              </p>
-            </div>
-
-            <div className="footer-nav-columns">
-              <div>
-                <h4>站内导航</h4>
-                <ul>
-                  <li><a href="https://www.smallsmallq.com" target="_blank" rel="noreferrer">官方主页</a></li>
-                  <li><a href="https://www.smallsmallq.com/blog" target="_blank" rel="noreferrer">个人博客</a></li>
-                  <li><a href="https://www.smallsmallq.com/projects" target="_blank" rel="noreferrer">项目与工具</a></li>
-                  <li><a href="https://www.smallsmallq.com/academic" target="_blank" rel="noreferrer">学术主页</a></li>
-                </ul>
-              </div>
-              <div>
-                <h4>数字产品</h4>
-                <ul>
-                  <li><a href="https://law.smallsmallq.com" target="_blank" rel="noreferrer">法律知识分享</a></li>
-                  <li><a href="https://judge.smallsmallq.com" target="_blank" rel="noreferrer">法律 AI 系统</a></li>
-                  <li><a href="https://docs.smallsmallq.com" target="_blank" rel="noreferrer">资料与笔记分享</a></li>
-                  <li><a href="https://www.smallsmallq.com/chat-ai" target="_blank" rel="noreferrer">智能问答助手</a></li>
-                </ul>
-              </div>
-              <div>
-                <h4>工作台快捷项</h4>
-                <ul>
-                  <li><button type="button" onClick={() => setGuideOpen(true)}>《法学引注手册》速查</button></li>
-                  <li><button type="button" onClick={() => { setCslOpened(true); setMode('csl'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Zotero CSL 精确模式</button></li>
-                  <li><button type="button" onClick={() => setSettingsOpen(true)}>模型密钥与等级设置</button></li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <div className="footer-bottom">
-            <span>© 2026 小Q · All Rights Reserved · 陕ICP备2026002148号</span>
-            <span>记录仅存储于浏览器本地 · 输出结果请结合原文献终审核对</span>
-          </div>
-        </div>
-      </footer>
 
       <QuickGuideModal
         open={guideOpen}

@@ -50,7 +50,7 @@
 
   --surface-radius: 12px;
   --control-radius: 8px;
-  --content-width: 1280px;
+  --content-width: 1360px;
   --page-gutter: 24px;
 }
 
@@ -106,8 +106,12 @@
   box-sizing: border-box;
 }
 
-html {
-  scroll-behavior: smooth;
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
@@ -164,30 +168,26 @@ textarea:focus-visible {
 }
 
 .site-shell {
-  min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
 /* ==========================================================================
-   Sticky Glass Header (Matches smallsmallq.com 70px Header)
+   Top Glass Header
    ========================================================================== */
 
 .site-header {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: 40;
-  height: 70px;
+  height: 58px;
   background: var(--color-header-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--header-border);
-  transition: background-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.site-header.is-scrolled {
-  background: var(--color-header-scrolled);
-  box-shadow: var(--header-shadow);
+  transition: background-color 0.2s ease;
 }
 
 .header-inner {
@@ -395,47 +395,46 @@ textarea:focus-visible {
 }
 
 /* ==========================================================================
-   Main Container & Editorial Hero Banner
+   Main Container & Compact Studio Top Bar
    ========================================================================== */
 
 .page-main {
   flex: 1;
+  min-height: 0;
   width: 100%;
   max-width: var(--content-width);
   margin: 0 auto;
-  padding: 28px var(--page-gutter) 56px;
+  padding: 12px var(--page-gutter) 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
 }
 
 .hero-banner {
+  flex-shrink: 0;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 24px;
-  padding-bottom: 20px;
+  gap: 16px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--color-border);
 }
 
 .hero-copy {
-  max-width: 740px;
-}
-
-.eyebrow-text {
-  display: inline-block;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--primary-color);
-  margin-bottom: 6px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .hero-heading {
-  margin: 0 0 8px;
-  font-size: clamp(1.55rem, 2.4vw, 2rem);
+  margin: 0;
+  font-size: 1.18rem;
   font-weight: 600;
-  line-height: 1.32;
-  letter-spacing: -0.02em;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
   color: var(--color-heading);
 }
 
@@ -449,17 +448,15 @@ textarea:focus-visible {
   padding: 0 2px;
 }
 
-.hero-desc {
-  margin: 0;
-  font-size: 0.93rem;
-  line-height: 1.7;
-  color: var(--color-text-secondary);
+.eyebrow-pill {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .hero-presets {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 8px;
   flex-shrink: 0;
 }
@@ -467,6 +464,7 @@ textarea:focus-visible {
 .preset-caption {
   font-size: 0.78rem;
   color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .preset-chips {
@@ -477,31 +475,39 @@ textarea:focus-visible {
 }
 
 /* ==========================================================================
-   Two-Column Studio Workspace
+   Two-Column Fixed Studio Workspace
    ========================================================================== */
 
 .workspace-grid {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(380px, 43%) minmax(0, 1fr);
-  gap: 22px;
-  align-items: start;
+  grid-template-columns: minmax(380px, 44%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+  overflow: hidden;
 }
 
 .surface-card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--surface-radius);
-  padding: 20px 22px;
+  padding: 16px 18px;
   min-width: 0;
 }
 
 .input-studio {
-  position: sticky;
-  top: 90px;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* Segmented Tabs */
 .segmented-tabs {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
@@ -509,7 +515,7 @@ textarea:focus-visible {
   border-radius: 10px;
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
-  margin-bottom: 18px;
+  margin-bottom: 12px;
 }
 
 .segmented-tabs button {
@@ -543,13 +549,17 @@ textarea:focus-visible {
 }
 
 .studio-body {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  overflow: hidden;
 }
 
 /* Form Controls */
 .config-grid {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: 1.15fr 0.85fr;
   gap: 12px;
@@ -598,7 +608,15 @@ select {
   overflow: hidden;
 }
 
+.input-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .code-block-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -623,18 +641,22 @@ select {
 }
 
 .citation-textarea {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   display: block;
   width: 100%;
-  min-height: 265px;
-  resize: vertical;
+  resize: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   background: var(--color-surface);
-  padding: 14px;
+  padding: 12px 14px;
   font-family: var(--font-serif);
   font-size: 14.5px;
-  line-height: 1.85;
+  line-height: 1.82;
   color: var(--color-text-primary);
 }
 
@@ -646,6 +668,7 @@ select {
 }
 
 .input-status-bar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -717,6 +740,7 @@ select {
 }
 
 .generate-cta {
+  flex-shrink: 0;
   width: 100%;
   justify-content: space-between;
 }
@@ -871,14 +895,15 @@ select {
 
 /* Alerts */
 .alert-banner {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-radius: var(--control-radius);
   font-size: 0.82rem;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 .alert-banner.error {
@@ -898,19 +923,22 @@ select {
    ========================================================================== */
 
 .results-studio {
-  min-height: 540px;
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .results-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 14px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--color-border);
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .results-title-group {
@@ -952,10 +980,11 @@ select {
 }
 
 .workbench-controls {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-bottom: 14px;
+  padding-bottom: 12px;
   margin-bottom: 6px;
   border-bottom: 1px solid var(--color-border-light);
 }
@@ -1036,17 +1065,17 @@ select {
 /* Empty State */
 .empty-workbench {
   flex: 1;
-  min-height: 380px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 36px 20px;
+  padding: 20px;
 }
 
 .empty-workbench.compact {
-  min-height: 220px;
+  min-height: 0;
 }
 
 .empty-icon {
@@ -1091,6 +1120,11 @@ select {
 
 /* Citation Item Cards */
 .citation-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
   display: flex;
   flex-direction: column;
 }
@@ -1339,9 +1373,23 @@ select {
    ========================================================================== */
 
 .csl-studio {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.csl-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
 }
 
 .csl-dropzone {
@@ -1462,9 +1510,6 @@ select {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 430px;
-  overflow-y: auto;
-  padding-right: 4px;
 }
 
 .csl-ref-card {
@@ -1625,100 +1670,28 @@ select {
   color: var(--color-text-muted);
 }
 
-/* ==========================================================================
-   Site Footer (Matches smallsmallq.com 2-col Brand + 3-col Nav Grid)
-   ========================================================================== */
-
-.site-footer {
-  border-top: 1px solid var(--color-border);
-  background: var(--color-surface);
-  margin-top: auto;
+/* Scrollbars for Internal Studio Panels */
+.citation-list::-webkit-scrollbar,
+.citation-textarea::-webkit-scrollbar,
+.csl-scroll-body::-webkit-scrollbar,
+.modal-body::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
-.footer-inner {
-  max-width: var(--content-width);
-  margin: 0 auto;
-  padding: 40px var(--page-gutter) 28px;
+.citation-list::-webkit-scrollbar-thumb,
+.citation-textarea::-webkit-scrollbar-thumb,
+.csl-scroll-body::-webkit-scrollbar-thumb,
+.modal-body::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-text-muted) 32%, transparent);
+  border-radius: 999px;
 }
 
-.footer-top {
-  display: grid;
-  grid-template-columns: 1.2fr 2fr;
-  gap: 40px;
-  padding-bottom: 28px;
-  border-bottom: 1px solid var(--color-border-light);
-}
-
-.footer-brand-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  font-size: 0.98rem;
-  color: var(--color-heading);
-}
-
-.footer-tagline {
-  margin: 0 0 8px;
-  font-size: 0.86rem;
-  line-height: 1.65;
-  color: var(--color-text-secondary);
-}
-
-.footer-credit {
-  margin: 0;
-  font-size: 0.77rem;
-  line-height: 1.65;
-  color: var(--color-text-muted);
-}
-
-.footer-nav-columns {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-}
-
-.footer-nav-columns h4 {
-  margin: 0 0 10px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-
-.footer-nav-columns ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.footer-nav-columns a,
-.footer-nav-columns button {
-  font-size: 0.85rem;
-  color: var(--color-text-secondary);
-  padding: 0;
-  text-align: left;
-  transition: color 0.15s ease;
-}
-
-.footer-nav-columns a:hover,
-.footer-nav-columns button:hover {
-  color: var(--primary-color);
-}
-
-.footer-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 18px;
-  font-size: 0.78rem;
-  color: var(--color-text-muted);
-  flex-wrap: wrap;
+.citation-list::-webkit-scrollbar-thumb:hover,
+.citation-textarea::-webkit-scrollbar-thumb:hover,
+.csl-scroll-body::-webkit-scrollbar-thumb:hover,
+.modal-body::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
 }
 
 /* ==========================================================================
@@ -2015,22 +1988,52 @@ select {
 }
 
 /* ==========================================================================
-   Responsive Breakpoints (1024px / 768px / 560px)
+   Responsive Breakpoints (1080px / 900px / 768px / 520px)
    ========================================================================== */
 
-@media (max-width: 1080px) {
+@media (max-width: 1120px) {
   .primary-nav .external,
-  .nav-divider {
+  .nav-divider,
+  .eyebrow-pill {
     display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  html,
+  body,
+  #root {
+    height: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: auto;
+  }
+
+  .site-shell {
+    height: auto;
+    max-height: none;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .site-header {
+    position: sticky;
+    top: 0;
+  }
+
+  .page-main {
+    overflow: visible;
+    padding-bottom: 24px;
   }
 
   .hero-banner {
     flex-direction: column;
     align-items: flex-start;
+    gap: 10px;
   }
 
   .hero-presets {
-    align-items: flex-start;
+    flex-wrap: wrap;
   }
 
   .preset-chips {
@@ -2039,10 +2042,27 @@ select {
 
   .workspace-grid {
     grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    overflow: visible;
   }
 
-  .input-studio {
-    position: static;
+  .input-studio,
+  .studio-body,
+  .results-studio,
+  .csl-studio,
+  .csl-scroll-body,
+  .citation-list {
+    height: auto;
+    overflow: visible;
+  }
+
+  .citation-textarea {
+    min-height: 210px;
+    resize: vertical;
+  }
+
+  .empty-workbench {
+    min-height: 240px;
   }
 }
 
@@ -2052,7 +2072,7 @@ select {
   }
 
   .site-header {
-    height: 62px;
+    height: 56px;
   }
 
   .primary-nav {
@@ -2070,27 +2090,13 @@ select {
     justify-content: center;
   }
 
-  .page-main {
-    padding-top: 18px;
-    padding-bottom: 36px;
-  }
-
   .surface-card {
-    padding: 16px 14px;
+    padding: 14px;
   }
 
   .config-grid,
   .csl-controls-grid {
     grid-template-columns: 1fr;
-  }
-
-  .footer-top {
-    grid-template-columns: 1fr;
-    gap: 24px;
-  }
-
-  .footer-nav-columns {
-    grid-template-columns: repeat(2, 1fr);
   }
 }
 
@@ -2105,9 +2111,5 @@ select {
 
   .doctype-select {
     width: 100%;
-  }
-
-  .footer-nav-columns {
-    grid-template-columns: 1fr;
   }
 }
