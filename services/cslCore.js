@@ -40,28 +40,28 @@ export function parseCslInput(input) {
 export function getCslWarnings(item, locator = '') {
   const warnings = [];
   const language = (item.language || 'en').split(/[-_]/)[0].toLowerCase();
-  if (!item.language) warnings.push('未填写 language，按原样式默认使用英文；中文请设为 zh-CN。');
-  else if (!supportedLanguages.has(language)) warnings.push('原样式没有该语种的专用规则，将回退为英文。');
-  if (language === 'fr') warnings.push('原样式注明法文支持尚不完善，请核对结果。');
+  if (!item.language) warnings.push('未设置语种，默认使用英文排版；中文文献请选择中文。');
+  else if (!supportedLanguages.has(language)) warnings.push('暂不支持该语种专用规则，已按英文排版。');
+  if (language === 'fr') warnings.push('法文样式支持有限，建议核对结果。');
   if (!item.title && !(language === 'de' && item.type === 'chapter')) warnings.push('缺少标题。');
   if (['book', 'chapter', 'article-journal', 'thesis'].includes(item.type)) {
     if (!item.author?.length && !item.editor?.length && !item.compiler?.length) warnings.push('未填写作者或编者。');
     if (!item.issued) warnings.push('缺少出版年份。');
     if (['book', 'chapter'].includes(item.type) && !item.publisher) warnings.push('未填写出版社。');
     if (['chapter', 'article-journal'].includes(item.type) && !item['container-title'] && !item['collection-title']) warnings.push('未填写刊名或文集名。');
-    if (!locator && !(language === 'fr' && item.page)) warnings.push('未填写引用定位；文献总页码不能代替具体引文页码。');
+    if (!locator && !(language === 'fr' && item.page)) warnings.push('未填写引用定位；文献起止页不能代替具体引文页码。');
   }
   if (['webpage', 'post', 'post-weblog'].includes(item.type)) {
     if (!item.URL) warnings.push('未填写网址。');
-    if (!item.issued && !item.accessed) warnings.push('缺少发布日期和访问日期。');
+    if (!item.issued && !item.accessed) warnings.push('缺少发布日期或访问日期。');
   }
   if (item.type === 'legal_case' && language === 'zh') {
     if (item['collection-title'] || item['container-title']) {
-      if (!item['available-date']) warnings.push('缺少案例发布时间 available-date；请勿以裁判日期代替。');
-      if (item['collection-title'] && !item['collection-number']) warnings.push('指导性案例缺少 collection-number。');
-      if (!item['collection-title'] && !item.issue) warnings.push('公报案例缺少期号 issue。');
+      if (!item['available-date']) warnings.push('缺少案例发布时间，请勿以裁判日期代替。');
+      if (item['collection-title'] && !item['collection-number']) warnings.push('指导性案例缺少编号。');
+      if (!item['collection-title'] && !item.issue) warnings.push('公报案例缺少期号。');
     } else if (!item.archive) {
-      if (!item.authority || !item.number || !item.genre) warnings.push('裁判文书应填写法院 authority、案号 number 和文书类型 genre。');
+      if (!item.authority || !item.number || !item.genre) warnings.push('裁判文书需包含法院、案号与文书类型。');
     }
   }
   return warnings;

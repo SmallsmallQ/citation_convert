@@ -2,20 +2,20 @@ import { AIProvider, CitationDocType, CitationStyle } from "./types";
 
 export const STYLE_LABELS: Record<CitationStyle, string> = {
   [CitationStyle.LEGAL]: "《法学引注手册（第二版）》",
-  [CitationStyle.SOCIAL_SCIENCE]: "《中国社会科学》引注规范",
-  [CitationStyle.GB7714]: "GB/T 7714-2015（顺序编码制）",
+  [CitationStyle.SOCIAL_SCIENCE]: "《中国社会科学》",
+  [CitationStyle.GB7714]: "GB/T 7714-2015",
 };
 
 export const STYLE_SHORT_LABELS: Record<CitationStyle, string> = {
-  [CitationStyle.LEGAL]: "法学引注手册（二版）",
+  [CitationStyle.LEGAL]: "法学引注手册",
   [CitationStyle.SOCIAL_SCIENCE]: "中国社会科学",
-  [CitationStyle.GB7714]: "GB/T 7714-2015",
+  [CitationStyle.GB7714]: "GB/T 7714",
 };
 
 export const PROVIDER_LABELS: Record<AIProvider, string> = {
   [AIProvider.DEEPSEEK]: "本地规则 + DeepSeek",
   [AIProvider.GEMINI]: "本地规则 + Gemini",
-  [AIProvider.LOCAL_ONLY]: "纯本地引擎（免密钥）",
+  [AIProvider.LOCAL_ONLY]: "纯本地规则",
 };
 
 export const DOC_TYPE_LABELS: Record<CitationDocType, string> = {

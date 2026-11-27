@@ -7,8 +7,8 @@ import {
   TargetLanguage,
   ThemeMode,
 } from './types';
-import { formatCitationByRules, splitInputLines } from './services/citationRules.js';
-import { PROVIDER_LABELS, STYLE_LABELS, STYLE_SHORT_LABELS } from './constants';
+import { splitInputLines } from './services/citationRules.js';
+import { PROVIDER_LABELS, STYLE_LABELS } from './constants';
 import QuickGuideModal from './components/QuickGuideModal';
 import ApiSettingsModal from './components/ApiSettingsModal';
 import './app.css';
@@ -108,13 +108,6 @@ function downloadFile(content: string, extension: string, mime = 'text/plain;cha
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-
-const SOURCE_BADGES: Record<string, { label: string; cls: string }> = {
-  rules: { label: '本地规则', cls: 'source-rules' },
-  csl: { label: 'CSL 引擎', cls: 'source-csl' },
-  ai: { label: 'AI 辅助', cls: 'source-ai' },
-  fallback: { label: '基础清理', cls: 'source-fallback' },
-};
 
 export default function App() {
   const [mode, setMode] = useState<'text' | 'csl'>('text');
@@ -247,18 +240,7 @@ export default function App() {
     [],
   );
 
-  // Live pre-flight analysis of current input lines
-  const preflight = useMemo(() => {
-    const lines = splitInputLines(input);
-    if (!lines.length) return { total: 0, localMatched: 0 };
-    let localMatched = 0;
-    for (const line of lines.slice(0, 200)) {
-      if (formatCitationByRules(line, style).usedLocalRules) {
-        localMatched += 1;
-      }
-    }
-    return { total: lines.length, localMatched };
-  }, [input, style]);
+  const lineCount = useMemo(() => splitInputLines(input).length, [input]);
 
   const addResults = (results: Citation[]) => {
     setHistory((prev) => [...results, ...prev].slice(0, 200));
