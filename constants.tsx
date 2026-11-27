@@ -1,4 +1,4 @@
-import { CitationDocType, CitationStyle } from "./types";
+import { AIProvider, CitationDocType, CitationStyle } from "./types";
 
 export const STYLE_LABELS: Record<CitationStyle, string> = {
   [CitationStyle.LEGAL]: "《法学引注手册（第二版）》",
@@ -6,16 +6,28 @@ export const STYLE_LABELS: Record<CitationStyle, string> = {
   [CitationStyle.GB7714]: "GB/T 7714-2015（顺序编码制）",
 };
 
+export const STYLE_SHORT_LABELS: Record<CitationStyle, string> = {
+  [CitationStyle.LEGAL]: "法学引注手册（二版）",
+  [CitationStyle.SOCIAL_SCIENCE]: "中国社会科学",
+  [CitationStyle.GB7714]: "GB/T 7714-2015",
+};
+
+export const PROVIDER_LABELS: Record<AIProvider, string> = {
+  [AIProvider.DEEPSEEK]: "本地规则 + DeepSeek",
+  [AIProvider.GEMINI]: "本地规则 + Gemini",
+  [AIProvider.LOCAL_ONLY]: "纯本地引擎（免密钥）",
+};
+
 export const DOC_TYPE_LABELS: Record<CitationDocType, string> = {
   [CitationDocType.BOOK]: "图书",
   [CitationDocType.JOURNAL_ARTICLE]: "期刊文章",
-  [CitationDocType.COLLECTION_ARTICLE]: "文集/集刊文章",
+  [CitationDocType.COLLECTION_ARTICLE]: "文集/集刊",
   [CitationDocType.NEWSPAPER_ARTICLE]: "报纸文章",
   [CitationDocType.WEB_ARTICLE]: "网络文献",
-  [CitationDocType.WECHAT_ARTICLE]: "微信公众号文章",
+  [CitationDocType.WECHAT_ARTICLE]: "微信公众号",
   [CitationDocType.CONFERENCE_PAPER]: "会议论文",
   [CitationDocType.THESIS]: "学位论文",
-  [CitationDocType.LEGAL_DOCUMENT]: "法律法规规章",
+  [CitationDocType.LEGAL_DOCUMENT]: "法律法规",
   [CitationDocType.OFFICIAL_DOCUMENT]: "规范性/官方文件",
   [CitationDocType.JUDICIAL_CASE]: "司法案例",
   [CitationDocType.ENGLISH_BOOK]: "英文图书",
@@ -23,9 +35,79 @@ export const DOC_TYPE_LABELS: Record<CitationDocType, string> = {
   [CitationDocType.ENGLISH_CASE]: "英美案例",
   [CitationDocType.JAPANESE_BOOK]: "日文图书",
   [CitationDocType.JAPANESE_ARTICLE]: "日文文章",
-  [CitationDocType.FOREIGN_LANGUAGE]: "其他外文文献",
+  [CitationDocType.FOREIGN_LANGUAGE]: "外文文献",
   [CitationDocType.UNKNOWN]: "待判定",
 };
+
+export interface ManualGuideEntry {
+  category: string;
+  title: string;
+  rule: string;
+  example: string;
+  note?: string;
+}
+
+export const MANUAL_QUICK_GUIDE: ManualGuideEntry[] = [
+  {
+    category: "中文纸质文献",
+    title: "中文专著 / 译著",
+    rule: "作者：《书名》（版次），译者，出版社年份年版，第x页。",
+    example: "〔德〕卡尔·拉伦茨：《法学方法论》，陈爱娥译，商务印书馆2003年版，第25页。",
+    note: "外文作者国籍统一使用六角括号〔〕；第一版无须注明版次，不写出版地。",
+  },
+  {
+    category: "中文纸质文献",
+    title: "中文期刊文章",
+    rule: "作者：《篇名》，载《刊名》年份年第x期，第x页。",
+    example: "申卫星、刘云：《法学研究新范式：计算法学的内涵、范畴与方法》，载《法学研究》2020年第5期，第12页。",
+    note: "支持直接粘贴知网 GB/T 7714（[J]/[M]/[D]/[N]）条目自动转换。",
+  },
+  {
+    category: "中文纸质文献",
+    title: "文集 / 集刊析出文章",
+    rule: "作者：《篇名》，载编者主编：《文集名》第x卷/辑，出版社年份年版，第x页。",
+    example: "王保树：《股份有限公司机关构造中的董事和董事会》，载梁慧星主编：《民商法论丛》第1卷，法律出版社1994年版，第110页。",
+  },
+  {
+    category: "中文纸质文献",
+    title: "报纸文章与学位论文",
+    rule: "报纸标明年、月、日与版次；学位论文标明授予单位、年份与博/硕士级别。",
+    example: "李松锋：《游走在上帝与凯撒之间——美国宪法第一修正案中的政教关系研究》，中国政法大学2013年博士学位论文，第30页。",
+  },
+  {
+    category: "网络与公众号",
+    title: "网络文献与微信公众号",
+    rule: "网站文献注明网站名、上传日期与 URL；微信公众号文章默认不再附冗长链接。",
+    example: "刘松山：《失信惩戒立法的三大问题》，载微信公众号“中国法律评论”2019年11月19日。",
+    note: "一般不写访问日期；仅无上传日期或动态网页才写“年月日访问”。",
+  },
+  {
+    category: "法律与官方文件",
+    title: "法律法规与规范性文件",
+    rule: "法律条文用阿拉伯数字；发文字号年份统一使用六角括号〔〕。",
+    example: "《国务院关于在全国建立农村最低生活保障制度的通知》(国发〔2007〕19号)，第四节。",
+  },
+  {
+    category: "司法案例",
+    title: "裁判文书 / 指导案例 / 案例库",
+    rule: "一般裁判文书统一写为“法院名称 + 案号 + 文书类型”；指导性案例注明发布年份。",
+    example: "包郑照等诉苍南县人民政府强制拆除房屋案，浙江省高级人民法院(1988)浙法民上字7号民事判决书。",
+    note: "指导性案例、公报案例、人民法院案例库案例可直接援引其公布载体。",
+  },
+  {
+    category: "外文文献",
+    title: "英文期刊 / 图书 / 案例",
+    rule: "文章名与书名使用斜体；期刊采用“卷号 + 刊名 + 起始页, 具体引文页 (年份)”。",
+    example: "Charles A. Reich, *The New Property*, 73 Yale Law Journal 733, 737-738 (1964).",
+    note: "复制时选择“富文本复制”可直接粘贴至 Word / WPS 脚注并自动保留斜体。",
+  },
+  {
+    category: "外文文献",
+    title: "日文与德法文献",
+    rule: "日文书名用『』、文章名用「」；德法文献可在 CSL 模式按语言代码精确渲染。",
+    example: "佐藤英明「一時所得の要件に関する覚書」金子宏ほか编『租税法と市場』(有斐閣,2014年)220頁。",
+  },
+];
 
 export const CLASSIFICATION_SYSTEM_INSTRUCTION = `
 你是一名法学引注预处理助手。你的唯一任务是：
@@ -44,7 +126,7 @@ export const LEGAL_MANUAL_SUMMARY = `
 你必须以《法学引注手册（第二版）》为准，尤其执行下列规则：
 
 一、中文纸质文献
-- 图书：作者：《书名》，出版社年份版，第x页。
+- 图书：作者：《书名》，出版社年份版，第x页。（译著国籍统一用六角括号〔〕，不写出版地）
 - 期刊文章：作者：《篇名》，载《刊名》年份第x期，第x页。
 - 文集/集刊文章：作者：《篇名》，载编者主编：《文集名》第x卷/第x辑，出版社年份版，第x页。
 - 报纸文章：作者：《篇名》，载《报纸名》年月日，第x版。
@@ -76,8 +158,8 @@ export const LEGAL_MANUAL_SUMMARY = `
 六、英文文献
 - 英文文章标题和图书标题通常用斜体。
 - 英文学术期刊文章常见式：Author, *Title*, Volume Journal Page, Pinpoint (Year).
-- 英文图书常见式：Author, *Title*, Publisher Year, Page.
-- 美国法院案例常见式：Case Name, Reporter Citation (Year)。
+- 英文图书常见式：Author, *Title*, Publisher, Year, p.Page.
+- 美国法院案例常见式：Case Name, Reporter Citation (Year).
 
 七、日文文献
 - 日文图书书名用『』。

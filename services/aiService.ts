@@ -12,12 +12,15 @@ import {
   AIProvider,
   CitationDocType,
   CitationStyle,
+  CustomApiSettings,
   TargetLanguage,
 } from "../types";
 import {
+  basicNormalizeFallback,
   detectCitationRule,
   DOC_TYPE_LABELS as RULE_DOC_TYPE_LABELS,
   formatCitationByRules,
+  getRuleWarnings,
   splitInputLines,
 } from "./citationRules.js";
 import { fetchPublicationRank } from "./easyScholarService";
@@ -29,6 +32,7 @@ interface JsonGenerationOptions {
   prompt: string;
   systemInstruction: string;
   schema?: any;
+  apiSettings?: Partial<CustomApiSettings>;
 }
 
 interface HeuristicClassification {
@@ -54,25 +58,32 @@ interface ClassifiedCitation {
 
 interface FormattedCitation {
   index: string;
+  original: string;
   text: string;
   level?: string;
   pubName: string;
   docType: CitationDocType;
   docTypeLabel: string;
-  source?: 'rules' | 'ai';
+  source: "rules" | "ai" | "fallback";
 }
 
-interface CitationProcessResult {
+export interface CitationProcessResult {
   text: string;
   level?: string;
   pubName: string;
   docType: CitationDocType;
   docTypeLabel: string;
-  source?: 'rules' | 'ai';
+  source: "rules" | "ai" | "fallback";
+  warnings: string[];
   rankDetail: {
     tags: Array<{ label: string; value: string; type: string }>;
     isNegative?: boolean;
   };
+}
+
+export interface BatchProcessResponse {
+  items: CitationProcessResult[];
+  aiNotice?: string;
 }
 
 const geminiClassificationSchema = {
@@ -142,8 +153,12 @@ const parseJsonArray = (content: string): any[] => {
   return [];
 };
 
-const callGeminiJson = async ({ prompt, systemInstruction, schema }: JsonGenerationOptions) => {
-  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+const callGeminiJson = async ({ prompt, systemInstruction, schema, apiSettings }: JsonGenerationOptions) => {
+  const apiKey = apiSettings?.geminiKey?.trim() || process.env.API_KEY || "";
+  if (!apiKey) {
+    throw new Error("Gemini API Key 未配置。可在右上角“接口设置”填入密钥，或切换为纯本地引擎。");
+  }
+  const ai = new GoogleGenAI({ apiKey });
   const response = await ai.models.generateContent({
     model: "gemini-3-flash-preview",
     contents: prompt,
@@ -158,16 +173,26 @@ const callGeminiJson = async ({ prompt, systemInstruction, schema }: JsonGenerat
   return parseJsonArray(response.text || "[]");
 };
 
-const callDeepSeekJson = async ({ prompt, systemInstruction }: JsonGenerationOptions) => {
+const callDeepSeekJson = async ({ prompt, systemInstruction, apiSettings }: JsonGenerationOptions) => {
   const jsonPrompt = `${prompt}
 
 请只返回合法 JSON 对象，格式为 {"results":[...]}。不要返回 Markdown、解释文字或代码块。`;
 
-  const response = await fetch("/api/deepseek/chat/completions", {
+  const customKey = apiSettings?.deepseekKey?.trim();
+  const endpoint = customKey
+    ? "https://api.deepseek.com/chat/completions"
+    : "/api/deepseek/chat/completions";
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (customKey) {
+    headers.Authorization = `Bearer ${customKey}`;
+  }
+
+  const response = await fetch(endpoint, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers,
     body: JSON.stringify({
       model: "deepseek-chat",
       messages: [
@@ -181,7 +206,7 @@ const callDeepSeekJson = async ({ prompt, systemInstruction }: JsonGenerationOpt
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    throw new Error(`DeepSeek API 错误: ${errorData.error?.message || response.statusText}`);
+    throw new Error(errorData.error?.message || `DeepSeek 请求失败 (${response.status})`);
   }
 
   const data = await response.json();
@@ -209,7 +234,7 @@ ${docTypeGuide}
 
 判别要点：
 - 图书要有书名、出版社、年份等出版信息。
-- 期刊文章通常有“载《刊名》年份第x期”。
+- 期刊文章通常有“载《刊名》年份第x期”或 [J]。
 - 文集/集刊文章通常有“载某某主编：《某文集》”或“第x卷/第x辑”。
 - 报纸文章通常含具体年月日和“第x版”。
 - 网络文献通常有网站名、日期、URL 或访问日期。
@@ -313,8 +338,9 @@ const mergeFormattedResults = (entries: ClassifiedCitation[], aiResults: any[]):
 
     return {
       index: entry.index,
+      original: entry.original,
       text,
-      source: 'ai' as const,
+      source: "ai" as const,
       level: typeof ai?.level === "string" ? ai.level.trim() : "",
       pubName,
       docType,
@@ -328,7 +354,7 @@ const mergeFormattedResults = (entries: ClassifiedCitation[], aiResults: any[]):
 
 const shouldLookupPublicationRank = (docType: CitationDocType, pubName: string) => {
   if (!pubName) return false;
-  if (pubName.includes("出版社")) return false;
+  if (pubName.includes("出版社") || pubName.includes("印书馆") || pubName.includes("书局")) return false;
 
   return [
     CitationDocType.JOURNAL_ARTICLE,
@@ -338,7 +364,11 @@ const shouldLookupPublicationRank = (docType: CitationDocType, pubName: string) 
   ].includes(docType);
 };
 
-const classifyCitations = async (lines: string[], provider: AIProvider) => {
+const classifyCitations = async (
+  lines: string[],
+  provider: AIProvider,
+  apiSettings?: Partial<CustomApiSettings>,
+): Promise<ClassifiedCitation[]> => {
   const heuristics: HeuristicClassification[] = lines.map((line, index) => {
     const guess = detectCitationRule(line);
     return {
@@ -353,17 +383,32 @@ const classifyCitations = async (lines: string[], provider: AIProvider) => {
     };
   });
 
+  if (provider === AIProvider.LOCAL_ONLY) {
+    return heuristics.map((entry) => ({
+      index: entry.index,
+      original: entry.original,
+      language: entry.language,
+      docType: entry.heuristicDocType,
+      docTypeLabel: entry.heuristicDocTypeLabel,
+      confidence: entry.heuristicConfidence,
+      pubName: entry.heuristicPubName,
+    }));
+  }
+
   try {
-    const uncertain = heuristics.filter(entry => entry.heuristicConfidence !== 'high');
-    const aiResults = uncertain.length ? await generateJson(provider, {
-      prompt: buildClassificationPrompt(uncertain),
-      systemInstruction: CLASSIFICATION_SYSTEM_INSTRUCTION,
-      schema: provider === AIProvider.GEMINI ? geminiClassificationSchema : undefined,
-    }) : [];
+    const uncertain = heuristics.filter((entry) => entry.heuristicConfidence !== "high");
+    const aiResults = uncertain.length
+      ? await generateJson(provider, {
+          prompt: buildClassificationPrompt(uncertain),
+          systemInstruction: CLASSIFICATION_SYSTEM_INSTRUCTION,
+          schema: provider === AIProvider.GEMINI ? geminiClassificationSchema : undefined,
+          apiSettings,
+        })
+      : [];
 
     return mergeClassifications(heuristics, aiResults);
   } catch (error) {
-    console.error("Classification Error:", error);
+    console.warn("Classification fallback to local heuristics:", error);
     return heuristics.map((entry) => ({
       index: entry.index,
       original: entry.original,
@@ -381,71 +426,120 @@ const formatCitations = async (
   provider: AIProvider,
   lang: TargetLanguage,
   style: CitationStyle,
-) => {
+  apiSettings?: Partial<CustomApiSettings>,
+): Promise<{ formatted: FormattedCitation[]; aiNotice?: string }> => {
   const localFormatted = entries.map((entry) => {
     const ruleResult = formatCitationByRules(entry.original, style, entry.docType);
     return {
       index: entry.index,
+      original: entry.original,
       text: ruleResult.text,
       level: "",
       pubName: ruleResult.pubName || entry.pubName,
       docType: (ruleResult.docType as CitationDocType) || entry.docType,
       docTypeLabel: ruleResult.docTypeLabel || entry.docTypeLabel,
       usedLocalRules: ruleResult.usedLocalRules,
-      source: 'rules' as const,
+      source: "rules" as const,
     };
   });
 
-  if (style === CitationStyle.LEGAL && localFormatted.every((entry) => entry.usedLocalRules)) {
-    return localFormatted.map(({ usedLocalRules: _usedLocalRules, ...entry }) => entry);
+  if (localFormatted.every((entry) => entry.usedLocalRules)) {
+    return {
+      formatted: localFormatted.map(({ usedLocalRules: _u, ...entry }) => entry),
+    };
+  }
+
+  if (provider === AIProvider.LOCAL_ONLY) {
+    const fallbackCount = localFormatted.filter((e) => !e.usedLocalRules).length;
+    return {
+      formatted: localFormatted.map(({ usedLocalRules, ...entry }) =>
+        usedLocalRules
+          ? entry
+          : {
+              ...entry,
+              text: basicNormalizeFallback(entry.original),
+              source: "fallback" as const,
+            },
+      ),
+      aiNotice:
+        fallbackCount > 0
+          ? `当前为纯本地引擎模式，其中 ${fallbackCount} 条复杂文献仅做基础标点规范。如需深度解析可切换 AI 辅助。`
+          : undefined,
+    };
   }
 
   try {
-    const fallbackEntries = entries.filter((entry, index) => !localFormatted[index].usedLocalRules);
+    const fallbackEntries = entries.filter((_, index) => !localFormatted[index].usedLocalRules);
     const aiResults = fallbackEntries.length
       ? await generateJson(provider, {
           prompt: buildFormattingPrompt(fallbackEntries, style, lang),
           systemInstruction: FORMATTER_SYSTEM_INSTRUCTION,
           schema: provider === AIProvider.GEMINI ? geminiFormattingSchema : undefined,
+          apiSettings,
         })
       : [];
 
     if (fallbackEntries.length && !aiResults.length) {
-      throw new Error("AI 未返回有效的引注转换 JSON。请检查模型接口、环境变量和部署日志。");
+      throw new Error("AI 未返回有效的引注转换结果。");
     }
 
     const merged = mergeFormattedResults(fallbackEntries, aiResults);
     const aiByIndex = new Map(merged.map((entry) => [entry.index, entry]));
 
-    return localFormatted.map(({ usedLocalRules: _usedLocalRules, ...entry }) => {
-      if (entry.text) return entry;
-      const aiEntry = aiByIndex.get(entry.index);
-      if (aiEntry?.text) return aiEntry;
-      throw new Error(`AI 未能转换第 ${Number(entry.index) + 1} 条引注。`);
-    });
+    return {
+      formatted: localFormatted.map(({ usedLocalRules: _u, ...entry }) => {
+        if (entry.text) return entry;
+        const aiEntry = aiByIndex.get(entry.index);
+        if (aiEntry?.text) return aiEntry;
+        return {
+          ...entry,
+          text: basicNormalizeFallback(entry.original),
+          source: "fallback" as const,
+        };
+      }),
+    };
   } catch (error) {
-    console.error("Formatting Error:", error);
-    const message = error instanceof Error ? error.message : "引注转换失败。";
-    throw new Error(message);
+    const errMsg = error instanceof Error ? error.message : "AI 辅助请求失败";
+    const localCount = localFormatted.filter((e) => e.usedLocalRules).length;
+    const missedCount = localFormatted.length - localCount;
+
+    return {
+      formatted: localFormatted.map(({ usedLocalRules, ...entry }) =>
+        usedLocalRules
+          ? entry
+          : {
+              ...entry,
+              text: basicNormalizeFallback(entry.original),
+              source: "fallback" as const,
+            },
+      ),
+      aiNotice:
+        localCount > 0
+          ? `已完成 ${localCount} 条本地规则转换；其余 ${missedCount} 条因 AI 不可用（${errMsg}）已降级为基础标点规范。`
+          : `AI 辅助不可用（${errMsg}），已降级为本地基础标点规范。可在右上角“接口设置”配置 API Key。`,
+    };
   }
 };
 
-export const processCitation = async (
+export const processCitationBatch = async (
   input: string,
   lang: TargetLanguage,
   style: CitationStyle,
   provider: AIProvider,
-): Promise<CitationProcessResult[]> => {
+  apiSettings?: Partial<CustomApiSettings>,
+): Promise<BatchProcessResponse> => {
   const lines = splitInputLines(input);
-  if (!lines.length) return [];
+  if (!lines.length) return { items: [] };
 
-  const classified = await classifyCitations(lines, provider);
-  const formatted = await formatCitations(classified, provider, lang, style);
+  const classified = await classifyCitations(lines, provider, apiSettings);
+  const { formatted, aiNotice } = await formatCitations(classified, provider, lang, style, apiSettings);
+  const enableRank = apiSettings?.enableRankLookup !== false;
 
-  return Promise.all(
+  const items = await Promise.all(
     formatted.map(async (entry) => {
-      const shouldLookup = shouldLookupPublicationRank(entry.docType, entry.pubName);
+      const shouldLookup = enableRank && shouldLookupPublicationRank(entry.docType, entry.pubName);
       const official = shouldLookup ? await fetchPublicationRank(entry.pubName) : { tags: [], isNegative: false };
+      const warnings = getRuleWarnings(entry.original, entry.text, entry.docType, style, entry.source);
 
       return {
         text: entry.text,
@@ -454,11 +548,24 @@ export const processCitation = async (
         docType: entry.docType,
         docTypeLabel: entry.docTypeLabel,
         source: entry.source,
+        warnings,
         rankDetail: {
           tags: official.tags,
-          isNegative: official.isNegative || entry.level?.includes("风险") || entry.level?.includes("负面"),
+          isNegative: official.isNegative || Boolean(entry.level?.includes("风险") || entry.level?.includes("负面")),
         },
       };
     }),
   );
+
+  return { items, aiNotice };
+};
+
+export const processCitation = async (
+  input: string,
+  lang: TargetLanguage,
+  style: CitationStyle,
+  provider: AIProvider,
+): Promise<CitationProcessResult[]> => {
+  const { items } = await processCitationBatch(input, lang, style, provider);
+  return items;
 };

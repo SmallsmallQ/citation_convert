@@ -1,4 +1,3 @@
-
 export interface Citation {
   id: string;
   original: string;
@@ -7,14 +6,16 @@ export interface Citation {
   provider: AIProvider;
   docType?: CitationDocType;
   docTypeLabel?: string;
-  level?: string; 
+  pubName?: string;
+  level?: string;
   rankDetail?: {
     tags: Array<{ label: string; value: string; type: string }>;
     isNegative?: boolean;
   };
   timestamp: number;
-  source?: 'csl' | 'rules' | 'ai';
+  source?: 'csl' | 'rules' | 'ai' | 'fallback';
   warnings?: string[];
+  edited?: boolean;
 }
 
 export interface CslItem {
@@ -32,23 +33,32 @@ export interface CslReference {
   label: string;
 }
 
+export type ThemeMode = 'system' | 'light' | 'dark';
+
+export interface CustomApiSettings {
+  deepseekKey: string;
+  geminiKey: string;
+  enableRankLookup: boolean;
+}
+
 export enum TargetLanguage {
   ZH = 'zh',
   EN = 'en',
   DE = 'de',
   FR = 'fr',
-  JA = 'ja'
+  JA = 'ja',
 }
 
 export enum CitationStyle {
   LEGAL = 'legal',
   SOCIAL_SCIENCE = 'social_science',
-  GB7714 = 'gb7714'
+  GB7714 = 'gb7714',
 }
 
 export enum AIProvider {
+  DEEPSEEK = 'deepseek',
   GEMINI = 'gemini',
-  DEEPSEEK = 'deepseek'
+  LOCAL_ONLY = 'local',
 }
 
 export enum CitationDocType {
@@ -69,5 +79,5 @@ export enum CitationDocType {
   JAPANESE_BOOK = 'japanese_book',
   JAPANESE_ARTICLE = 'japanese_article',
   FOREIGN_LANGUAGE = 'foreign_language',
-  UNKNOWN = 'unknown'
+  UNKNOWN = 'unknown',
 }

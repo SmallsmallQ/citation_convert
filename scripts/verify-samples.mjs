@@ -1,4 +1,4 @@
-import { formatCitationByRules } from "../services/citationRules.js";
+import { formatCitationByRules, getRuleWarnings } from "../services/citationRules.js";
 
 const cases = [
   {
@@ -168,12 +168,60 @@ const cases = [
     expected: "佐藤英明「一時所得の要件に関する覚書」金子宏ほか编『租税法と市場』(有斐閣,2014年)220頁。",
     expectedDocType: "japanese_article",
   },
+  {
+    label: "知网GB/T中文期刊转法学引注手册",
+    input: "[1]申卫星,刘云.法学研究新范式：计算法学的内涵、范畴与方法[J].法学研究,2020,42(05):3-23.",
+    expected: "申卫星、刘云：《法学研究新范式：计算法学的内涵、范畴与方法》，载《法学研究》2020年第5期，第3-23页。",
+    expectedDocType: "journal_article",
+  },
+  {
+    label: "知网GB/T中文图书去出版地与译者规范",
+    input: "① [德]卡尔·拉伦茨. 法学方法论[M]. 陈爱娥, 译. 北京: 商务印书馆, 2003: 25.",
+    expected: "〔德〕卡尔·拉伦茨：《法学方法论》，陈爱娥译，商务印书馆2003年版，第25页。",
+    expectedDocType: "book",
+  },
+  {
+    label: "知网GB/T中文学位论文转法学引注手册",
+    input: "李松锋. 游走在上帝与凯撒之间[D]. 北京: 中国政法大学博士学位论文, 2013: 30.",
+    expected: "李松锋：《游走在上帝与凯撒之间》，中国政法大学2013年博士学位论文，第30页。",
+    expectedDocType: "thesis",
+  },
+  {
+    label: "知网GB/T报纸文章转法学引注手册",
+    input: "张文显. 推进法治中国建设[N]. 人民日报, 2024-10-12(09).",
+    expected: "张文显：《推进法治中国建设》，载《人民日报》2024年10月12日，第9版。",
+    expectedDocType: "newspaper_article",
+  },
+  {
+    label: "知网GB/T文集析出文献转法学引注手册",
+    input: "王保树. 股份有限公司机关构造中的董事和董事会[C]//梁慧星. 民商法论丛: 第1卷. 北京: 法律出版社, 1994: 110.",
+    expected: "王保树：《股份有限公司机关构造中的董事和董事会》，载梁慧星主编：《民商法论丛》第1卷，法律出版社1994年版，第110页。",
+    expectedDocType: "collection_article",
+  },
+  {
+    label: "英文单作者GB/T期刊转法学引注手册",
+    input: "Reich C A. The New Property[J]. Yale Law Journal, 1964, 73: 733-787.",
+    expected: "Reich C A, *The New Property*, Yale Law Journal, 1964, 73: 733-787.",
+    expectedDocType: "english_article",
+  },
+  {
+    label: "法学引注手册转GB/T 7714中文期刊",
+    input: "申卫星、刘云：《法学研究新范式》，载《法学研究》2020年第5期，第3-23页。",
+    style: "gb7714",
+    expected: "申卫星, 刘云. 法学研究新范式[J]. 法学研究, 2020(5): 3-23.",
+  },
+  {
+    label: "法学引注手册转中国社会科学英文期刊",
+    input: "Charles A. Reich, The New Property, 73 Yale Law Journal 733, 737-738 (1964).",
+    style: "social_science",
+    expected: "Charles A. Reich, \"The New Property,\" *Yale Law Journal*, vol. 73, 1964, pp. 737-738.",
+  },
 ];
 
 const failures = [];
 
 for (const testCase of cases) {
-  const result = formatCitationByRules(testCase.input, "legal");
+  const result = formatCitationByRules(testCase.input, testCase.style || "legal");
   if (result.text !== testCase.expected) {
     failures.push({
       label: testCase.label,
@@ -188,6 +236,17 @@ for (const testCase of cases) {
       actual: result.docType,
     });
   }
+}
+
+const rangeWarn = getRuleWarnings(
+  "申卫星,刘云.法学研究新范式[J].法学研究,2020(05):3-23.",
+  "申卫星、刘云：《法学研究新范式》，载《法学研究》2020年第5期，第3-23页。",
+  "journal_article",
+  "legal",
+  "rules",
+);
+if (!rangeWarn.some((w) => w.includes("起止页码区间"))) {
+  failures.push({ label: "起止页码预警", expected: "包含起止页码区间提示", actual: JSON.stringify(rangeWarn) });
 }
 
 if (failures.length) {
