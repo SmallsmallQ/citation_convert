@@ -48,7 +48,7 @@ export default function QuickGuideModal({ open, onClose, onUseExample }: QuickGu
         className="modal-dialog guide-dialog"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="guide-modal-title"
+        aria-label="引注体例速查"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-search-bar">
@@ -82,7 +82,7 @@ export default function QuickGuideModal({ open, onClose, onUseExample }: QuickGu
           ))}
         </div>
 
-        <div className="modal-body guide-list" id="guide-modal-title">
+        <div className="modal-body guide-list">
           {filtered.length === 0 ? (
             <div className="modal-empty">未找到匹配的体例说明，试试搜索“期刊”“案例”或“文号”。</div>
           ) : (
@@ -106,7 +106,13 @@ export default function QuickGuideModal({ open, onClose, onUseExample }: QuickGu
                 </div>
                 <p className="guide-rule">{item.rule}</p>
                 <div className="code-shell-mini">
-                  <code>{item.example}</code>
+                  {item.example.split(/(\*[^*]+\*)/g).map((part, idx) =>
+                    part.startsWith('*') && part.endsWith('*') ? (
+                      <i key={idx}>{part.slice(1, -1)}</i>
+                    ) : (
+                      <React.Fragment key={idx}>{part}</React.Fragment>
+                    ),
+                  )}
                 </div>
                 {item.note && <p className="guide-note">{item.note}</p>}
               </div>

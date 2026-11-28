@@ -1,4 +1,4 @@
-import{r as x,j as e,A as P,C as V,R as U}from"./index--z5A7pX7.js";import{C as Y}from"./citeproc-CFGJg-h8.js";const J=`<?xml version="1.0" encoding="utf-8"?>
+import{r as x,j as e,A as P,C as V,R as U}from"./index-DRK2nnPW.js";import{C as Y}from"./citeproc-CFGJg-h8.js";const J=`<?xml version="1.0" encoding="utf-8"?>
 <style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0" initialize-with=". " demote-non-dropping-particle="sort-only" default-locale="en-US" default-locale-sort="zh-CN">
   <info>
     <title>法学引注手册（第二版，多语言，重复引用不省略，标注页码）</title>

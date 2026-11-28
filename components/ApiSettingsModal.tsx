@@ -38,7 +38,8 @@ export default function ApiSettingsModal({ open, settings, onSave, onClose }: Ap
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div
+      <form
+        onSubmit={handleSubmit}
         className="modal-dialog settings-dialog"
         role="dialog"
         aria-modal="true"
@@ -50,7 +51,7 @@ export default function ApiSettingsModal({ open, settings, onSave, onClose }: Ap
           <button type="button" className="icon-close-btn" onClick={onClose} aria-label="关闭设置">×</button>
         </div>
 
-        <form onSubmit={handleSubmit} className="modal-body settings-form">
+        <div className="modal-body settings-form">
           <label className="field-block">
             <span className="field-label">DeepSeek 密钥</span>
             <input
@@ -81,22 +82,22 @@ export default function ApiSettingsModal({ open, settings, onSave, onClose }: Ap
             />
             <strong>自动标注期刊核心等级</strong>
           </label>
+        </div>
 
-          <div className="modal-footer">
-            <button
-              type="button"
-              className="btn-ghost-sm"
-              onClick={() => setDraft({ deepseekKey: '', geminiKey: '', enableRankLookup: true })}
-            >
-              恢复默认
-            </button>
-            <div className="modal-footer-actions">
-              <button type="button" className="btn-secondary-sm" onClick={onClose}>取消</button>
-              <button type="submit" className="btn-primary-sm">保存</button>
-            </div>
+        <div className="modal-footer">
+          <button
+            type="button"
+            className="btn-ghost-sm"
+            onClick={() => setDraft({ deepseekKey: '', geminiKey: '', enableRankLookup: true })}
+          >
+            恢复默认
+          </button>
+          <div className="modal-footer-actions">
+            <button type="button" className="btn-secondary-sm" onClick={onClose}>取消</button>
+            <button type="submit" className="btn-primary-sm">保存</button>
           </div>
-        </form>
-      </div>
+        </div>
+      </form>
     </div>
   );
 }

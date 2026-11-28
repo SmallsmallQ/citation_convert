@@ -778,6 +778,7 @@ select {
 }
 
 .pill-chip {
+  flex-shrink: 0;
   height: 30px;
   padding: 0 12px;
   border-radius: 999px;
@@ -1066,6 +1067,7 @@ select {
 }
 
 .citation-item {
+  flex-shrink: 0;
   padding: 15px 12px;
   border-bottom: 1px solid var(--color-border-light);
   border-radius: 8px;
@@ -1377,6 +1379,7 @@ select {
 }
 
 .csl-workbench {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1579,25 +1582,39 @@ select {
 /* Scrollbars for Internal Studio Panels */
 .citation-list::-webkit-scrollbar,
 .citation-textarea::-webkit-scrollbar,
-.csl-scroll-body::-webkit-scrollbar,
-.modal-body::-webkit-scrollbar {
+.csl-scroll-body::-webkit-scrollbar {
   width: 6px;
   height: 6px;
+}
+
+.modal-body::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.modal-body::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 6px;
 }
 
 .citation-list::-webkit-scrollbar-thumb,
 .citation-textarea::-webkit-scrollbar-thumb,
 .csl-scroll-body::-webkit-scrollbar-thumb,
 .modal-body::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--color-text-muted) 32%, transparent);
+  background-color: color-mix(in srgb, var(--color-text-muted) 32%, transparent);
   border-radius: 999px;
+}
+
+.modal-body::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 .citation-list::-webkit-scrollbar-thumb:hover,
 .citation-textarea::-webkit-scrollbar-thumb:hover,
 .csl-scroll-body::-webkit-scrollbar-thumb:hover,
 .modal-body::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
+  background-color: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
 }
 
 /* ==========================================================================
@@ -1634,10 +1651,11 @@ select {
 }
 
 .modal-search-bar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 16px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -1650,6 +1668,7 @@ select {
 
 .modal-search-bar input {
   flex: 1;
+  min-width: 0;
   border: 0 !important;
   box-shadow: none !important;
   background: transparent;
@@ -1669,14 +1688,23 @@ select {
 }
 
 .guide-category-bar {
+  flex-shrink: 0;
   display: flex;
+  align-items: center;
   gap: 6px;
-  padding: 10px 16px;
+  padding: 10px 20px;
   border-bottom: 1px solid var(--color-border-light);
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.guide-category-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1706,9 +1734,11 @@ select {
 }
 
 .modal-body {
+  flex: 1;
+  min-height: 0;
   padding: 16px 20px;
   overflow-y: auto;
-  flex: 1;
+  overscroll-behavior: contain;
 }
 
 .guide-list {
@@ -1718,6 +1748,7 @@ select {
 }
 
 .guide-card {
+  flex-shrink: 0;
   border: 1px solid var(--color-border);
   border-radius: 10px;
   padding: 13px 15px;
@@ -1761,6 +1792,11 @@ select {
   font-size: 0.87rem;
   line-height: 1.65;
   color: var(--color-heading);
+  overflow-wrap: anywhere;
+}
+
+.code-shell-mini code {
+  font-family: inherit;
 }
 
 .guide-note {
@@ -1840,6 +1876,7 @@ select {
 }
 
 .modal-footer {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1849,10 +1886,6 @@ select {
   border-top: 1px solid var(--color-border);
   font-size: 0.78rem;
   color: var(--color-text-muted);
-}
-
-.settings-form .modal-footer {
-  margin: 4px -20px -16px;
 }
 
 .modal-footer kbd {
