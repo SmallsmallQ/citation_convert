@@ -1,5 +1,10 @@
-const API_BASE = '/api/easyscholar/rank';
-const SESSION_CACHE_KEY = 'easyscholar_rank_cache_v1';
+import { resolveApiPath } from './apiBase';
+
+const STORAGE_CACHE_KEY = 'easyscholar_rank_cache_v2';
+const LEGACY_SESSION_CACHE_KEY = 'easyscholar_rank_cache_v1';
+const HIT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const EMPTY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_LOCAL_ENTRIES = 500;
 
 // 官方数据集映射 (easyScholar 标准库)
 const RANK_MAP: Record<string, string> = {
@@ -18,6 +23,7 @@ const RANK_MAP: Record<string, string> = {
 const MONITOR_UUIDS = {
   NEGATIVE: '1866000451577192448',   // 华政负面
   LAW_C_EXT: '1959186565267394560',  // 法C扩
+  LAW_C_BOOK: '1959184426008776704', // 法C集
   CSSCI_BOOK: '1653331106809507840', // CSSCI集刊
   CLSCI: '1642199434173014016',      // CLSCI
 };
@@ -33,47 +39,131 @@ export interface EasyScholarRank {
   isNegative: boolean;
 }
 
+interface StoredRankEntry {
+  value: EasyScholarRank;
+  updatedAt: number;
+  expiresAt: number;
+}
+
+const memoryCache = new Map<string, StoredRankEntry>();
 const inflightCache = new Map<string, Promise<EasyScholarRank>>();
 
-const readSessionCache = (key: string): EasyScholarRank | null => {
+const cleanPublicationName = (name: string): string =>
+  name
+    .trim()
+    .replace(/^[\s《〈「『“"'【\[]+|[\s》〉」』”"'】\]]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const normalizeCacheKey = (name: string): string =>
+  cleanPublicationName(name)
+    .replace(/[•∙⋅]/g, '·')
+    .toLowerCase();
+
+const getStorage = (): Storage | null => {
   try {
-    const raw = sessionStorage.getItem(SESSION_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed?.[key] || null;
-  } catch {
-    return null;
-  }
+    if (typeof localStorage !== 'undefined') return localStorage;
+  } catch {}
+  try {
+    if (typeof sessionStorage !== 'undefined') return sessionStorage;
+  } catch {}
+  return null;
 };
 
-const writeSessionCache = (key: string, value: EasyScholarRank) => {
+const readPersistentCache = (cacheKey: string, rawTrimmed: string): EasyScholarRank | null => {
+  const now = Date.now();
+  const mem = memoryCache.get(cacheKey);
+  if (mem) {
+    if (mem.expiresAt > now) return mem.value;
+    memoryCache.delete(cacheKey);
+  }
+
+  const storage = getStorage();
+  if (storage) {
+    try {
+      const raw = storage.getItem(STORAGE_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, StoredRankEntry>;
+        const entry = parsed?.[cacheKey];
+        if (entry && entry.value && typeof entry.expiresAt === 'number' && entry.expiresAt > now) {
+          memoryCache.set(cacheKey, entry);
+          return entry.value;
+        }
+      }
+    } catch {}
+  }
+
+  // Fallback compatibility with legacy sessionStorage cache
   try {
-    const raw = sessionStorage.getItem(SESSION_CACHE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    const keys = Object.keys(parsed);
-    if (keys.length > 150) {
-      delete parsed[keys[0]];
+    const legacyRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(LEGACY_SESSION_CACHE_KEY) : null;
+    if (legacyRaw) {
+      const legacyParsed = JSON.parse(legacyRaw);
+      const legacyHit = legacyParsed?.[rawTrimmed] || legacyParsed?.[cleanPublicationName(rawTrimmed)];
+      if (legacyHit && Array.isArray(legacyHit.tags)) {
+        writePersistentCache(cacheKey, legacyHit, true);
+        return legacyHit;
+      }
     }
-    parsed[key] = value;
-    sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(parsed));
+  } catch {}
+
+  return null;
+};
+
+const writePersistentCache = (cacheKey: string, value: EasyScholarRank, hasData: boolean) => {
+  const now = Date.now();
+  const entry: StoredRankEntry = {
+    value,
+    updatedAt: now,
+    expiresAt: now + (hasData ? HIT_TTL_MS : EMPTY_TTL_MS),
+  };
+  memoryCache.set(cacheKey, entry);
+
+  const storage = getStorage();
+  if (!storage) return;
+
+  try {
+    const raw = storage.getItem(STORAGE_CACHE_KEY);
+    const parsed: Record<string, StoredRankEntry> = raw ? JSON.parse(raw) : {};
+
+    for (const [k, item] of Object.entries(parsed)) {
+      if (!item || typeof item.expiresAt !== 'number' || item.expiresAt <= now) {
+        delete parsed[k];
+      }
+    }
+
+    parsed[cacheKey] = entry;
+
+    const keys = Object.keys(parsed);
+    if (keys.length > MAX_LOCAL_ENTRIES) {
+      keys
+        .sort((a, b) => (parsed[a]?.updatedAt || 0) - (parsed[b]?.updatedAt || 0))
+        .slice(0, keys.length - MAX_LOCAL_ENTRIES)
+        .forEach((oldestKey) => {
+          delete parsed[oldestKey];
+        });
+    }
+
+    storage.setItem(STORAGE_CACHE_KEY, JSON.stringify(parsed));
   } catch {
     // Ignore storage quota errors
   }
 };
 
 export const fetchPublicationRank = async (name: string): Promise<EasyScholarRank> => {
-  const normalizedName = name.trim();
-  if (!normalizedName) return { tags: [], isNegative: false };
+  const cleanedName = cleanPublicationName(name);
+  const cacheKey = normalizeCacheKey(name);
+  if (!cleanedName || !cacheKey) return { tags: [], isNegative: false };
 
-  const cached = readSessionCache(normalizedName);
+  const cached = readPersistentCache(cacheKey, name.trim());
   if (cached) return cached;
 
-  const existing = inflightCache.get(normalizedName);
+  const existing = inflightCache.get(cacheKey);
   if (existing) return existing;
 
   const request = (async (): Promise<EasyScholarRank> => {
     try {
-      const url = `${API_BASE}?publicationName=${encodeURIComponent(normalizedName)}`;
+      const apiBase = resolveApiPath('api/easyscholar/rank');
+      const url = `${apiBase}?publicationName=${encodeURIComponent(cleanedName)}`;
       const response = await fetch(url);
       if (!response.ok) return { tags: [], isNegative: false };
 
@@ -113,13 +203,20 @@ export const fetchPublicationRank = async (name: string): Promise<EasyScholarRan
 
               let type: 'custom' | 'negative' | 'legal_core' = 'custom';
               if (isNegativeDataset) type = 'negative';
-              else if ([MONITOR_UUIDS.CLSCI, MONITOR_UUIDS.LAW_C_EXT, MONITOR_UUIDS.CSSCI_BOOK].includes(uuid)) {
+              else if (
+                [
+                  MONITOR_UUIDS.CLSCI,
+                  MONITOR_UUIDS.LAW_C_EXT,
+                  MONITOR_UUIDS.LAW_C_BOOK,
+                  MONITOR_UUIDS.CSSCI_BOOK,
+                ].includes(uuid)
+              ) {
                 type = 'legal_core';
               }
 
               tags.push({
                 label: info.abbName || '数据集',
-                value: rankText || '命中',
+                value: rankText?.trim() || '命中',
                 type,
               });
             }
@@ -128,18 +225,18 @@ export const fetchPublicationRank = async (name: string): Promise<EasyScholarRan
       }
 
       const resolved = { tags, isNegative };
-      if (result.code === 200 && result.data) {
-        writeSessionCache(normalizedName, resolved);
+      if (result.code === 200 && result.configured !== false) {
+        writePersistentCache(cacheKey, resolved, Boolean(result.data));
       }
       return resolved;
     } catch (e) {
       console.error('easyScholar API Error:', e);
       return { tags: [], isNegative: false };
     } finally {
-      inflightCache.delete(normalizedName);
+      inflightCache.delete(cacheKey);
     }
   })();
 
-  inflightCache.set(normalizedName, request);
+  inflightCache.set(cacheKey, request);
   return request;
 };

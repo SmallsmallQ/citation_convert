@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { lookupPublicationRankCached } from './api/_lib/easyScholarCache.js';
 
 const readBody = (req: any) =>
   new Promise<string>((resolve, reject) => {
@@ -10,9 +11,12 @@ const readBody = (req: any) =>
     req.on('error', reject);
   });
 
-const sendJson = (res: any, status: number, payload: unknown) => {
+const sendJson = (res: any, status: number, payload: unknown, extraHeaders: Record<string, string> = {}) => {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  for (const [k, v] of Object.entries(extraHeaders)) {
+    res.setHeader(k, v);
+  }
   res.end(JSON.stringify(payload));
 };
 
@@ -26,8 +30,9 @@ const apiProxyPlugin = (env: Record<string, string>): Plugin => {
 
   const middleware = async (req: any, res: any, next: () => void) => {
     const url = new URL(req.url || '/', 'http://localhost');
+    const normalizedPath = url.pathname.replace(/^\/cite(?=\/)/, '');
 
-    if (url.pathname === '/api/deepseek/chat/completions') {
+    if (normalizedPath === '/api/deepseek/chat/completions') {
       if (!deepSeekKey) {
         sendJson(res, 500, { error: { message: 'DeepSeek API Key 未配置。请设置 DEEPSEEK_API_KEY。' } });
         return;
@@ -51,22 +56,13 @@ const apiProxyPlugin = (env: Record<string, string>): Plugin => {
       return;
     }
 
-    if (url.pathname === '/api/easyscholar/rank') {
-      if (!easyScholarSecret) {
-        sendJson(res, 200, { code: 200, data: null });
-        return;
-      }
-
+    if (normalizedPath === '/api/easyscholar/rank') {
       const publicationName = url.searchParams.get('publicationName') || '';
-      const upstreamUrl = new URL('https://www.easyscholar.cc/open/getPublicationRank');
-      upstreamUrl.searchParams.set('secretKey', easyScholarSecret);
-      upstreamUrl.searchParams.set('publicationName', publicationName);
-
       try {
-        const upstream = await fetch(upstreamUrl);
-        res.statusCode = upstream.status;
-        res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json; charset=utf-8');
-        res.end(await upstream.text());
+        const result = await lookupPublicationRankCached(publicationName, easyScholarSecret);
+        sendJson(res, result.status, result.payload, {
+          'X-EasyScholar-Cache': result.cacheStatus,
+        });
       } catch (error: any) {
         sendJson(res, 502, { code: 502, message: error?.message || 'easyScholar API 请求失败。' });
       }
@@ -91,6 +87,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
   return {
+    base: './',
     plugins: [apiProxyPlugin(env)],
     define: {
       'process.env.API_KEY': JSON.stringify(env.API_KEY || env.GEMINI_API_KEY || ''),

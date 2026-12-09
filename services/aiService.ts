@@ -24,6 +24,7 @@ import {
   splitInputLines,
 } from "./citationRules.js";
 import { fetchPublicationRank } from "./easyScholarService";
+import { resolveApiPath } from "./apiBase";
 
 type ConfidenceLevel = "high" | "medium" | "low";
 type DetectedLanguage = "zh" | "en" | "ja" | "fr" | "de" | "it" | "ru" | "other";
@@ -181,7 +182,7 @@ const callDeepSeekJson = async ({ prompt, systemInstruction, apiSettings }: Json
   const customKey = apiSettings?.deepseekKey?.trim();
   const endpoint = customKey
     ? "https://api.deepseek.com/chat/completions"
-    : "/api/deepseek/chat/completions";
+    : resolveApiPath("api/deepseek/chat/completions");
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",

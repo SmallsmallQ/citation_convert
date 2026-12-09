@@ -1,2 +1,6 @@
+.env
 .env.local
+.env.*.local
+.cache/
+data/
 node_modules/
