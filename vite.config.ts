@@ -59,6 +59,14 @@ const apiProxyPlugin = (env: Record<string, string>): Plugin => {
     if (normalizedPath === '/api/easyscholar/rank') {
       const publicationName = url.searchParams.get('publicationName') || '';
       try {
+        // Local previews can use the deployed rank endpoint without copying its secret.
+        if (!easyScholarSecret && publicationName.trim()) {
+          const endpoint = new URL('https://cn.smallsmallq.com/cite/api/easyscholar/rank');
+          endpoint.searchParams.set('publicationName', publicationName.trim());
+          const response = await fetch(endpoint, { signal: AbortSignal.timeout(6000) });
+          sendJson(res, response.status, await response.json());
+          return;
+        }
         const result = await lookupPublicationRankCached(publicationName, easyScholarSecret);
         sendJson(res, result.status, result.payload, {
           'X-EasyScholar-Cache': result.cacheStatus,

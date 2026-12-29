@@ -87,35 +87,19 @@ export default function QuickGuideModal({ open, onClose, onUseExample }: QuickGu
             <div className="modal-empty">未找到匹配的体例说明，试试搜索“期刊”“案例”或“文号”。</div>
           ) : (
             filtered.map((item) => (
-              <div className="guide-card" key={item.title}>
-                <div className="guide-card-head">
-                  <div>
-                    <span className="badge-tint">{item.category}</span>
-                    <h3>{item.title}</h3>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-ghost-sm"
-                    onClick={() => {
-                      onUseExample(item.example.replace(/\*([^*]+)\*/g, '$1'));
-                      onClose();
-                    }}
-                  >
-                    填入示例 ↗
-                  </button>
-                </div>
-                <p className="guide-rule">{item.rule}</p>
-                <div className="code-shell-mini">
+              <button className="guide-card" key={item.title} onClick={() => {
+                onUseExample(item.example.replace(/\*([^*]+)\*/g, '$1'));
+                onClose();
+              }}>
+                <span className="guide-card-head"><strong>{item.title}</strong><span>追加示例</span></span>
+                <span className="guide-rule">{item.rule}</span>
+                <span className="guide-example">
                   {item.example.split(/(\*[^*]+\*)/g).map((part, idx) =>
-                    part.startsWith('*') && part.endsWith('*') ? (
-                      <i key={idx}>{part.slice(1, -1)}</i>
-                    ) : (
-                      <React.Fragment key={idx}>{part}</React.Fragment>
-                    ),
+                    part.startsWith('*') && part.endsWith('*') ? <i key={idx}>{part.slice(1, -1)}</i> : part
                   )}
-                </div>
-                {item.note && <p className="guide-note">{item.note}</p>}
-              </div>
+                </span>
+                {item.note && <span className="guide-note">{item.note}</span>}
+              </button>
             ))
           )}
         </div>

@@ -48,7 +48,7 @@ export default function ApiSettingsModal({ open, settings, onSave, onClose }: Ap
       >
         <div className="modal-header">
           <h2 id="settings-modal-title">接口设置</h2>
-          <button type="button" className="icon-close-btn" onClick={onClose} aria-label="关闭设置">×</button>
+          <button type="button" className="icon-close-btn" onClick={onClose} autoFocus aria-label="关闭设置">×</button>
         </div>
 
         <div className="modal-body settings-form">
@@ -94,7 +94,7 @@ export default function ApiSettingsModal({ open, settings, onSave, onClose }: Ap
           </button>
           <div className="modal-footer-actions">
             <button type="button" className="btn-secondary-sm" onClick={onClose}>取消</button>
-            <button type="submit" className="btn-primary-sm">保存</button>
+            <button type="submit" className="btn-primary-sm">保存设置</button>
           </div>
         </div>
       </form>

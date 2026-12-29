@@ -1,4 +1,17 @@
+import { CitationDocType } from '../types';
 import { resolveApiPath } from './apiBase';
+
+export const shouldLookupPublicationRank = (docType: CitationDocType, pubName: string) => {
+  if (!pubName) return false;
+  if (pubName.includes("出版社") || pubName.includes("印书馆") || pubName.includes("书局")) return false;
+
+  return [
+    CitationDocType.JOURNAL_ARTICLE,
+    CitationDocType.COLLECTION_ARTICLE,
+    CitationDocType.NEWSPAPER_ARTICLE,
+    CitationDocType.ENGLISH_ARTICLE,
+  ].includes(docType);
+};
 
 const STORAGE_CACHE_KEY = 'easyscholar_rank_cache_v2';
 const LEGACY_SESSION_CACHE_KEY = 'easyscholar_rank_cache_v1';

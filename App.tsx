@@ -7,8 +7,9 @@ import {
   TargetLanguage,
   ThemeMode,
 } from './types';
+import { fetchPublicationRank, shouldLookupPublicationRank } from './services/easyScholarService';
 import { splitInputLines } from './services/citationRules.js';
-import { PROVIDER_LABELS, STYLE_LABELS } from './constants';
+import { PROVIDER_LABELS, STYLE_LABELS, STYLE_SHORT_LABELS } from './constants';
 import QuickGuideModal from './components/QuickGuideModal';
 import ApiSettingsModal from './components/ApiSettingsModal';
 import './app.css';
@@ -109,6 +110,39 @@ function downloadFile(content: string, extension: string, mime = 'text/plain;cha
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const PROVIDER_SHORT_LABELS = {
+  [AIProvider.DEEPSEEK]: 'DeepSeek 辅助',
+  [AIProvider.GEMINI]: 'Gemini 辅助',
+  [AIProvider.LOCAL_ONLY]: '仅本地',
+};
+
+function SettingRow<T extends string>({ label, value, options, summary, disabled, onChange }: {
+  label: string;
+  value: T;
+  options: Record<T, string>;
+  summary: string;
+  disabled: boolean;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <label className="setting-row">
+      <span>{label}</span>
+      <span className="setting-value" aria-hidden="true">
+        {summary}
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m5 6 3-3 3 3m-6 4 3 3 3-3"/>
+        </svg>
+      </span>
+      <select aria-label={label} value={value} disabled={disabled}
+        onChange={event => onChange(event.target.value as T)}>
+        {(Object.keys(options) as T[]).map(key => (
+          <option key={key} value={key}>{options[key]}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export default function App() {
   const [mode, setMode] = useState<'text' | 'csl'>('text');
   const [cslOpened, setCslOpened] = useState(false);
@@ -128,8 +162,7 @@ export default function App() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
-  const [guideOpen, setGuideOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dialog, setDialog] = useState<'guide' | 'settings' | null>(null);
   const [apiSettings, setApiSettings] = useState<CustomApiSettings>(loadApiSettings);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     try {
@@ -139,8 +172,40 @@ export default function App() {
     return 'system';
   });
 
-  const resultRef = useRef<HTMLElement>(null);
+  const [collapsed, setCollapsed] = useState(() => history.length > 0 && window.innerWidth < 680);
+  const [showFilters, setShowFilters] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Restore missing ranks on reload or when automatic lookup is switched on.
+  const historyRef = useRef(history);
+  useEffect(() => { historyRef.current = history; }, [history]);
+  useEffect(() => {
+    if (!apiSettings.enableRankLookup) return;
+    let cancelled = false;
+    const names = new Set<string>();
+    for (const item of historyRef.current) {
+      if (item.pubName && item.docType && !item.rankDetail?.tags?.length &&
+          shouldLookupPublicationRank(item.docType, item.pubName)) {
+        names.add(item.pubName);
+      }
+    }
+    const restoreRanks = async () => {
+      for (const name of names) {
+        const rank = await fetchPublicationRank(name);
+        if (cancelled) return;
+        if (!rank.tags.length) continue;
+        setHistory(current => current.map(item =>
+          item.pubName === name && !item.rankDetail?.tags?.length &&
+          item.docType && shouldLookupPublicationRank(item.docType, name)
+            ? { ...item, rankDetail: { ...rank, isNegative: rank.isNegative || item.rankDetail?.isNegative } }
+            : item
+        ));
+      }
+    };
+    void restoreRanks();
+    return () => { cancelled = true; };
+  }, [apiSettings.enableRankLookup]);
 
   const showToast = useCallback((msg: string) => {
     setNotice(msg);
@@ -158,7 +223,7 @@ export default function App() {
       document.documentElement.removeAttribute('data-theme');
     }
     const meta = document.getElementById('theme-color-meta');
-    if (meta) meta.setAttribute('content', isDark ? '#12151a' : '#f8fafc');
+    if (meta) meta.setAttribute('content', isDark ? '#151517' : '#f5f5f7');
   }, []);
 
   useEffect(() => {
@@ -210,7 +275,7 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setGuideOpen((v) => !v);
+        setDialog(current => current === 'settings' ? current : current ? null : 'guide');
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -248,14 +313,15 @@ export default function App() {
     setSearch('');
     setFilterMode('all');
     setDocTypeFilter('all');
-    showToast(`已生成 ${results.length} 条规范引注`);
-    if (window.innerWidth <= 900) {
-      setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
-    }
+    setNotice('');
+    setShowFilters(false);
+    setCollapsed(window.innerWidth < 680);
+    listRef.current?.scrollTo(0, 0);
+    if (window.innerWidth < 680) window.scrollTo(0, 0);
   };
 
-  const convert = async (overrideInput?: string) => {
-    const rawText = typeof overrideInput === 'string' ? overrideInput : input;
+  const convert = async () => {
+    const rawText = input;
     if (!rawText.trim() || isLoading) return;
     const lines = splitInputLines(rawText);
     if (lines.length > 200) {
@@ -274,7 +340,7 @@ export default function App() {
         provider,
         apiSettings,
       );
-      if (aiNotice) setAiBanner(aiNotice);
+      if (aiNotice && provider !== AIProvider.LOCAL_ONLY) setAiBanner(aiNotice);
       addResults(
         items.map((result, index) => ({
           id: crypto.randomUUID(),
@@ -325,7 +391,7 @@ export default function App() {
         await navigator.clipboard.writeText(plain);
         showToast('已复制纯文本');
       } catch {
-        setError('浏览器剪贴板受限，请使用导出功能或手动选中文字复制。');
+        showToast('无法访问剪贴板，请手动复制或下载文件');
       }
     }
   };
@@ -357,6 +423,7 @@ export default function App() {
     });
   }, [history, filterMode, docTypeFilter, search]);
 
+  const filtering = Boolean(search || filterMode !== 'all' || docTypeFilter !== 'all');
   const buildExportLines = (keepMarkdown = true) =>
     filtered.map(
       (item, index) =>
@@ -424,55 +491,55 @@ export default function App() {
 
   return (
     <div className="site-shell">
-      <header className="site-header">
+      <header className="site-header" inert={!!dialog}>
         <div className="header-inner">
-          <div className="header-left">
-            <a className="brand-link" href="https://www.smallsmallq.com" target="_blank" rel="noreferrer" title="访问小Q的个人网站">
-              <span className="brand-logo" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M5 4.5h9.5a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3v-12Z" />
-                  <path d="M9 9h5M9 12.5h5M9 16h3" strokeLinecap="round" />
-                </svg>
-              </span>
-              <span className="brand-main">法学引注工作台</span>
-            </a>
-
-            <nav className="primary-nav" aria-label="主导航">
-              <button type="button" className="nav-pill" onClick={() => setGuideOpen(true)}>
-                体例速查
+          <h1><span className="brand-logo" aria-hidden="true">❞</span>法学引注转换</h1>
+            <div className="segmented-tabs" role="tablist" aria-label="输入方式">
+              <button
+                id="text-tab"
+                type="button"
+                role="tab"
+                aria-controls="text-panel"
+                aria-selected={mode === 'text'}
+                className={mode === 'text' ? 'active' : ''}
+                onClick={() => { setMode('text'); setCollapsed(false); }}
+              >
+                文本转换
               </button>
-              <span className="nav-divider" aria-hidden="true" />
-              <a className="nav-pill external" href="https://www.smallsmallq.com" target="_blank" rel="noreferrer">
-                主站首页
-              </a>
-              <a className="nav-pill external" href="https://www.smallsmallq.com/projects" target="_blank" rel="noreferrer">
-                项目工具箱
-              </a>
-              <a className="nav-pill external" href="https://law.smallsmallq.com" target="_blank" rel="noreferrer">
-                法律知识分享
-              </a>
-            </nav>
-          </div>
+              <button
+                id="csl-tab"
+                type="button"
+                role="tab"
+                aria-controls="csl-panel"
+                aria-selected={mode === 'csl'}
+                className={mode === 'csl' ? 'active' : ''}
+                onClick={() => {
+                  setCollapsed(false);
+                  setCslOpened(true);
+                  setMode('csl');
+                }}
+              >
+                题录导入
+              </button>
+            </div>
 
           <div className="header-actions">
             <button
               type="button"
               className="search-trigger"
-              onClick={() => setGuideOpen(true)}
+              onClick={() => setDialog('guide')}
               title="查阅《法学引注手册（第二版）》体例速查 (⌘K)"
             >
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <circle cx="9" cy="9" r="5.8" />
-                <path d="m16.5 16.5-3.1-3.1" strokeLinecap="round" />
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14Z" strokeLinejoin="round"/>
               </svg>
-              <span>速查</span>
-              <kbd>⌘K</kbd>
+              体例速查
             </button>
 
             <button
               type="button"
-              className={`action-icon-btn ${apiSettings.deepseekKey || apiSettings.geminiKey ? 'has-dot' : ''}`}
-              onClick={() => setSettingsOpen(true)}
+              className="action-icon-btn"
+              onClick={() => setDialog('settings')}
               title="引擎与 API 密钥设置"
               aria-label="引擎与 API 密钥设置"
             >
@@ -509,120 +576,41 @@ export default function App() {
         </div>
       </header>
 
-      <main className="page-main">
-        <div className="workspace-grid">
+      <main className="page-main" inert={!!dialog}>
+        <div className={`workspace-grid ${collapsed && (history.length || undo.length) ? 'collapsed' : ''}`}>
           {/* Left Studio Panel */}
-          <section className="surface-card input-studio" aria-label="文献输入">
-            <div className="segmented-tabs" role="tablist" aria-label="输入方式">
-              <button
-                id="text-tab"
-                type="button"
-                role="tab"
-                aria-controls="text-panel"
-                aria-selected={mode === 'text'}
-                className={mode === 'text' ? 'active' : ''}
-                onClick={() => setMode('text')}
-              >
-                文本转换
-              </button>
-              <button
-                id="csl-tab"
-                type="button"
-                role="tab"
-                aria-controls="csl-panel"
-                aria-selected={mode === 'csl'}
-                className={mode === 'csl' ? 'active' : ''}
-                onClick={() => {
-                  setCslOpened(true);
-                  setMode('csl');
-                }}
-              >
-                题录导入
-              </button>
-            </div>
-
+          <section id="input-studio" className="surface-card input-studio" aria-label="文献输入">
             <div id="text-panel" role="tabpanel" aria-labelledby="text-tab" hidden={mode !== 'text'} className="studio-body">
-              <div className="config-grid">
-                <label className="field-block">
-                  <span className="field-label">引注体例</span>
-                  <select
-                    value={style}
-                    disabled={isLoading}
-                    onChange={(e) => setStyle(e.target.value as CitationStyle)}
-                  >
-                    {Object.entries(STYLE_LABELS).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="field-block">
-                  <span className="field-label">解析方式</span>
-                  <select
-                    value={provider}
-                    disabled={isLoading}
-                    onChange={(e) => setProvider(e.target.value as AIProvider)}
-                  >
-                    {Object.entries(PROVIDER_LABELS).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <div className="code-block-shell input-shell">
+              <div className="input-shell">
                 <div className="code-block-header">
-                  <label htmlFor="citation-input" className="shell-title">
-                    原始文献
-                  </label>
+                  <h2><label htmlFor="citation-input">原文</label></h2>
                   <div className="shell-actions">
-                    <button
-                      type="button"
-                      className="link-btn"
-                      disabled={isLoading}
-                      onClick={() => setInput(PRESET_EXAMPLES.mixed)}
-                    >
-                      综合示例
+                    <button aria-label={input.trim() ? '从剪贴板追加' : '从剪贴板粘贴'} disabled={isLoading} onClick={async () => {
+                      const field = document.getElementById('citation-input') as HTMLTextAreaElement;
+                      try {
+                        const text = await navigator.clipboard.readText();
+                        if (text) setInput(prev => [prev.trim(), text].filter(Boolean).join('\n'));
+                        else showToast('剪贴板里没有文字');
+                      } catch { showToast('请在输入区手动粘贴'); }
+                      field.focus();
+                    }}>
+                      <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden="true">
+                        <rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 5H6q-2 0-2 2v13q0 2 2 2h12q2 0 2-2V7q0-2-2-2h-2M8 12h8m-8 4h5"/>
+                      </svg>
+                      {input.trim() ? '追加' : '粘贴'}
                     </button>
-                    <button
-                      type="button"
-                      className="link-btn"
-                      disabled={isLoading}
-                      onClick={() => {
-                        setStyle(CitationStyle.LEGAL);
-                        setInput(PRESET_EXAMPLES.cnki);
-                      }}
-                    >
-                      知网题录
-                    </button>
-                    <button
-                      type="button"
-                      className="link-btn"
-                      disabled={isLoading}
-                      onClick={() => {
-                        setStyle(CitationStyle.LEGAL);
-                        setInput(PRESET_EXAMPLES.cases);
-                      }}
-                    >
-                      案例文号
-                    </button>
-                    {input && (
-                      <button
-                        type="button"
-                        className="link-btn muted"
-                        disabled={isLoading}
-                        onClick={() => {
-                          setInput('');
-                          setError('');
-                        }}
-                      >
-                        清空
-                      </button>
-                    )}
+                    <select className="examples" aria-label={input.trim() ? '追加示例' : '填入示例'} value="" disabled={isLoading}
+                      onChange={e => {
+                        const key = e.target.value as keyof typeof PRESET_EXAMPLES;
+                        setInput(prev => [prev.trim(), PRESET_EXAMPLES[key]].filter(Boolean).join('\n'));
+                        setError('');
+                        document.getElementById('citation-input')?.focus();
+                      }}>
+                      <option value="" disabled>示例</option>
+                      <option value="mixed">中外文混合</option>
+                      <option value="cnki">知网题录</option>
+                      <option value="cases">案例与公文</option>
+                    </select>
                   </div>
                 </div>
 
@@ -631,8 +619,8 @@ export default function App() {
                   className="citation-textarea"
                   value={input}
                   disabled={isLoading}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder="每行一条文献，支持直接粘贴知网题录、粗略引注、法条或司法案例…"
+                  onChange={(e) => { setInput(e.target.value); setAiBanner(''); setError(''); }}
+                  placeholder="每行输入一条文献"
                   onKeyDown={(e) => {
                     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                       e.preventDefault();
@@ -641,24 +629,27 @@ export default function App() {
                   }}
                 />
 
-                <div className="input-status-bar">
-                  <span>{lineCount > 0 ? `共 ${lineCount} 条` : ''}</span>
-                  <span className="shortcut-hint"><kbd>⌘</kbd><kbd>↵</kbd></span>
-                </div>
+                {input && (
+                  <div className="input-status-bar">
+                    <span>{lineCount} 条</span>
+                    <button className="muted" disabled={isLoading} onClick={() => {
+                      setInput('');
+                      setError('');
+                      setAiBanner('');
+                    }}>清空输入</button>
+                  </div>
+                )}
+              </div>
+              <div className="config-grid">
+                <SettingRow<CitationStyle> label="引注体例" value={style} options={STYLE_LABELS}
+                  summary={STYLE_SHORT_LABELS[style]} disabled={isLoading} onChange={setStyle} />
+                <SettingRow<AIProvider> label="解析方式" value={provider} options={PROVIDER_LABELS}
+                  summary={PROVIDER_SHORT_LABELS[provider]} disabled={isLoading} onChange={setProvider} />
               </div>
 
               {error && (
                 <div className="alert-banner error" role="alert">
                   <span>{error}</span>
-                </div>
-              )}
-
-              {aiBanner && (
-                <div className="alert-banner warning" role="status">
-                  <span>{aiBanner}</span>
-                  <button type="button" className="link-btn" onClick={() => setSettingsOpen(true)}>
-                    接口设置
-                  </button>
                 </div>
               )}
 
@@ -668,15 +659,15 @@ export default function App() {
                 disabled={isLoading || !input.trim()}
                 onClick={() => void convert()}
               >
-                <span>{isLoading ? '正在转换…' : `转换引注${lineCount ? `（${lineCount}）` : ''}`}</span>
-                <span aria-hidden="true">{isLoading ? '⋯' : '→'}</span>
+                {isLoading ? '正在转换…' : '转换引注'}
+                <kbd>⌘ ↵</kbd>
               </button>
             </div>
 
             <div id="csl-panel" role="tabpanel" aria-labelledby="csl-tab" hidden={mode !== 'csl'} className="studio-body">
               {cslOpened && (
-                <Suspense fallback={<div className="loading-placeholder">正在载入…</div>}>
-                  <CslEditor onGenerate={addResults} />
+                <Suspense fallback={<div className="loading-placeholder" role="status" aria-label="正在载入题录编辑器"><span/><span/></div>}>
+                  <CslEditor onGenerate={items => { setAiBanner(''); addResults(items); }} />
                 </Suspense>
               )}
             </div>
@@ -685,43 +676,63 @@ export default function App() {
           {/* Right Results Workbench Panel */}
           <section
             className="surface-card results-studio"
-            ref={resultRef}
             aria-label="引注结果工作台"
             aria-busy={isLoading}
           >
             <div className="results-header">
               <div className="results-title-group">
+                {(!!history.length || collapsed) && <button className="collapse-input" aria-expanded={!collapsed}
+                  aria-controls="input-studio" title={collapsed ? '展开输入区' : '收起输入区'}
+                  aria-label={collapsed ? '展开输入区' : '收起输入区'} onClick={() => setCollapsed(!collapsed)}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                    <rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16"/>
+                    <path d={collapsed ? 'M14 9l3 3-3 3' : 'M17 9l-3 3 3 3'}/>
+                  </svg>
+                </button>}
                 <h2>引注结果</h2>
-                <span className="count-pill">{history.length}</span>
-                {warningCount > 0 && (
-                  <span className="warn-summary-pill">待核对 {warningCount}</span>
-                )}
+                {!!history.length && <span aria-live="polite">{filtering ? `${filtered.length}/` : ''}{history.length} 条</span>}
               </div>
 
               {history.length > 0 && (
                 <div className="results-top-actions">
-                  {history.length > 1 && (
-                    <button type="button" className="link-btn muted" onClick={deduplicateHistory}>
-                      合并去重
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="link-btn danger"
-                    onClick={() => {
+                  <button type="button" className="clear-results" title="清空全部引注"
+                    aria-label="清空全部引注" disabled={isLoading} onClick={() => {
                       setUndo(history);
                       setHistory([]);
-                      showToast('已清空列表，可点击下方按钮撤销');
-                    }}
-                  >
-                    清空全部
+                      setAiBanner('');
+                    }}>
+                    清空{filtering && '全部'}
                   </button>
+                  <button className="filter-toggle" aria-expanded={showFilters} aria-controls="filters"
+                    onClick={() => setShowFilters(v => !v)}>
+                    {showFilters ? '收起' : filtering ? '已筛选' : '筛选'}
+                  </button>
+                  <button className="btn-primary-sm" disabled={!filtered.length}
+                    onClick={() => void copyFormatted(buildExportLines(), true)}>
+                    {filtering ? '复制结果' : '复制全部'}
+                  </button>
+                  <select className="more" aria-label="更多引注操作" value="" onChange={e => {
+                    switch (e.target.value) {
+                      case 'plain': void copyFormatted(buildExportLines(false), false); break;
+                      case 'txt': downloadFile(buildExportLines(false).join('\n'), 'txt'); break;
+                      case 'word': exportWordHtml(); break;
+                      case 'number': setNumbered(!numbered); break;
+                      case 'dedup': deduplicateHistory(); break;
+                    }
+                  }}>
+                    <option value="" disabled>•••</option>
+                    <option value="plain" disabled={!filtered.length}>复制纯文本</option>
+                    <option value="txt" disabled={!filtered.length}>下载 TXT</option>
+                    <option value="word" disabled={!filtered.length}>下载 Word</option>
+                    <option value="number">{numbered ? '去掉序号' : '添加序号'}</option>
+                    {history.length > 1 && <option value="dedup">删除重复项</option>}
+                  </select>
                 </div>
               )}
             </div>
 
             {history.length > 0 && (
-              <div className="workbench-controls">
+              <div id="filters" hidden={!showFilters} className="workbench-controls">
                 <div className="filter-search-row">
                   <div className="search-input-wrap">
                     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
@@ -761,7 +772,7 @@ export default function App() {
                       className={`pill-chip sm ${filterMode === 'all' ? 'active' : ''}`}
                       onClick={() => setFilterMode('all')}
                     >
-                      全部 ({history.length})
+                      全部
                     </button>
                     {warningCount > 0 && (
                       <button
@@ -781,78 +792,23 @@ export default function App() {
                         核心期刊 ({rankedCount})
                       </button>
                     )}
-                    <label className="number-toggle">
-                      <input
-                        type="checkbox"
-                        checked={numbered}
-                        onChange={(e) => setNumbered(e.target.checked)}
-                      />
-                      <span>〔1〕序号</span>
-                    </label>
-                  </div>
-
-                  <div className="export-btns">
-                    <button
-                      type="button"
-                      className="btn-primary-sm"
-                      disabled={!filtered.length}
-                      onClick={() => void copyFormatted(buildExportLines(true), true)}
-                      title="粘贴至文档时自动保留外文斜体"
-                    >
-                      复制{search || filterMode !== 'all' || docTypeFilter !== 'all' ? '筛选' : '全部'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secondary-sm"
-                      disabled={!filtered.length}
-                      onClick={() => void copyFormatted(buildExportLines(false), false)}
-                    >
-                      纯文本
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-ghost-sm"
-                      disabled={!filtered.length}
-                      onClick={() => downloadFile(buildExportLines(false).join('\n'), 'txt')}
-                    >
-                      文本
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-ghost-sm"
-                      disabled={!filtered.length}
-                      onClick={exportWordHtml}
-                      title="导出保留斜体排版的文档"
-                    >
-                      文档
-                    </button>
                   </div>
                 </div>
               </div>
             )}
 
-            <div className="citation-list">
+            <div className="citation-list" ref={listRef}>
+              {aiBanner && history.length > 0 && (
+                <div className="alert-banner warning" role="status">
+                  {aiBanner}
+                  <button type="button" onClick={() => setDialog('settings')}>打开接口设置</button>
+                </div>
+              )}
               {history.length === 0 ? (
                 <div className="empty-workbench">
-                  <div className="empty-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                      <path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
-                      <path d="M9 9h6M9 13h6M9 17h4" strokeLinecap="round" />
-                    </svg>
-                  </div>
-                  <h3>暂无引注结果</h3>
+                  <div className="papers" aria-hidden="true"><span>❞</span></div>
+                  <h3>{isLoading ? '正在整理文献…' : '还没有引注'}</h3>
                   <div className="empty-actions">
-                    <button
-                      type="button"
-                      className="btn-secondary-sm"
-                      onClick={() => {
-                        setMode('text');
-                        setInput(PRESET_EXAMPLES.mixed);
-                        void convert(PRESET_EXAMPLES.mixed);
-                      }}
-                    >
-                      试用示例
-                    </button>
                     {undo.length > 0 && (
                       <button
                         type="button"
@@ -994,16 +950,17 @@ export default function App() {
                                 className={`card-action-btn ${isExpanded ? 'active' : ''}`}
                                 onClick={() => toggleExpand(item.id)}
                               >
-                                {isExpanded ? '收起' : '原文'}
+                                {isExpanded ? '收起原文' : '查看原文'}
                               </button>
                               <button
                                 type="button"
                                 className="card-action-btn delete"
                                 aria-label="删除此条引注"
                                 title="删除"
-                                onClick={() =>
-                                  setHistory((prev) => prev.filter((entry) => entry.id !== item.id))
-                                }
+                                onClick={() => {
+                                  if (history.length === 1) setCollapsed(false);
+                                  setHistory(prev => prev.filter(entry => entry.id !== item.id));
+                                }}
                               >
                                 ×
                               </button>
@@ -1038,23 +995,24 @@ export default function App() {
       </main>
 
       <QuickGuideModal
-        open={guideOpen}
-        onClose={() => setGuideOpen(false)}
+        open={dialog === 'guide'}
+        onClose={() => setDialog(null)}
         onUseExample={(example) => {
           setMode('text');
+          setCollapsed(false);
           setInput((prev) => (prev.trim() ? `${prev.trim()}\n${example}` : example));
           showToast('已将示例追加至输入框');
         }}
       />
 
       <ApiSettingsModal
-        open={settingsOpen}
+        open={dialog === 'settings'}
         settings={apiSettings}
         onSave={(next) => {
           setApiSettings(next);
-          showToast('引擎与接口设置已保存');
+          showToast('设置已保存');
         }}
-        onClose={() => setSettingsOpen(false)}
+        onClose={() => setDialog(null)}
       />
 
       <div className={`toast-pill ${notice ? 'visible' : ''}`} role="status" aria-live="polite">

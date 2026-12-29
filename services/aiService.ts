@@ -23,7 +23,7 @@ import {
   getRuleWarnings,
   splitInputLines,
 } from "./citationRules.js";
-import { fetchPublicationRank } from "./easyScholarService";
+import { fetchPublicationRank, shouldLookupPublicationRank } from "./easyScholarService";
 import { resolveApiPath } from "./apiBase";
 
 type ConfidenceLevel = "high" | "medium" | "low";
@@ -353,18 +353,6 @@ const mergeFormattedResults = (entries: ClassifiedCitation[], aiResults: any[]):
   });
 };
 
-const shouldLookupPublicationRank = (docType: CitationDocType, pubName: string) => {
-  if (!pubName) return false;
-  if (pubName.includes("出版社") || pubName.includes("印书馆") || pubName.includes("书局")) return false;
-
-  return [
-    CitationDocType.JOURNAL_ARTICLE,
-    CitationDocType.COLLECTION_ARTICLE,
-    CitationDocType.NEWSPAPER_ARTICLE,
-    CitationDocType.ENGLISH_ARTICLE,
-  ].includes(docType);
-};
-
 const classifyCitations = async (
   lines: string[],
   provider: AIProvider,
@@ -516,8 +504,8 @@ const formatCitations = async (
       ),
       aiNotice:
         localCount > 0
-          ? `已完成 ${localCount} 条本地规则转换；其余 ${missedCount} 条因 AI 不可用（${errMsg}）已降级为基础标点规范。`
-          : `AI 辅助不可用（${errMsg}），已降级为本地基础标点规范。可在右上角“接口设置”配置 API Key。`,
+          ? `有 ${missedCount} 条文献只调整了标点，请核对。AI 解析失败（${errMsg}）。`
+          : `AI 解析失败（${errMsg}）。本次只调整了标点，请核对。`,
     };
   }
 };

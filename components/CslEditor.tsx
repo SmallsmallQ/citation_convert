@@ -319,7 +319,7 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
                   setJson(e.target.value);
                   setDirty(true);
                 }}
-                placeholder="粘贴或拖入文献管理软件导出的题录文件…"
+                placeholder="粘贴 CSL JSON，或拖入题录文件"
                 spellCheck={false}
               />
               {json.trim() && (!items.length || dirty) && (
@@ -490,11 +490,11 @@ export default function CslEditor({ onGenerate }: { onGenerate: (items: Citation
       <button
         type="button"
         className="btn-primary generate-cta"
-        disabled={!references.length || Boolean(livePreviews.renderError)}
+        disabled={dirty || !references.length || Boolean(livePreviews.renderError)}
         onClick={generate}
       >
         <span>生成引注{references.length ? `（${references.length}）` : ''}</span>
-        <span aria-hidden="true">→</span>
+
       </button>
     </div>
   );
