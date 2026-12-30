@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    name: Test, Typecheck & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure no node_modules or dist tracked in Git
+        run: |
+          if [ -n "$(git ls-files node_modules dist)" ]; then
+            echo "Error: node_modules or dist files are tracked in Git."
+            exit 1
+          fi
+
+      - name: Run full test suite and typecheck
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Verify no API secrets leaked in dist
+        run: |
+          if grep -rqE 'sk-[A-Za-z0-9]{20,}' dist/; then
+            echo "Error: Potential API secret detected in dist/."
+            exit 1
+          fi

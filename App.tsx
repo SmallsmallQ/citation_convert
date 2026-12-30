@@ -9,6 +9,8 @@ import {
 } from './types';
 import { fetchPublicationRank, shouldLookupPublicationRank } from './services/easyScholarService';
 import { splitInputLines } from './services/citationRules.js';
+import { auditCitation, auditRawCitation, formatAuditReportMarkdown } from './services/citationAudit.js';
+import { loadApiSettings, saveApiSettings } from './services/apiSettingsStorage';
 import { PROVIDER_LABELS, STYLE_LABELS, STYLE_SHORT_LABELS } from './constants';
 import QuickGuideModal from './components/QuickGuideModal';
 import ApiSettingsModal from './components/ApiSettingsModal';
@@ -18,7 +20,6 @@ const CslEditor = lazy(() => import('./components/CslEditor'));
 
 const STORAGE_KEY = 'law_citation_v10';
 const THEME_KEY = 'smallq_citation_theme';
-const API_SETTINGS_KEY = 'smallq_citation_api_v1';
 
 const PRESET_EXAMPLES = {
   mixed: `Charles A.Reich,The New Property,73 Yale Law Journal 733,737-738(1964).
@@ -51,19 +52,6 @@ function loadHistory(): Citation[] {
       : [];
   } catch {
     return [];
-  }
-}
-
-function loadApiSettings(): CustomApiSettings {
-  try {
-    const raw = JSON.parse(localStorage.getItem(API_SETTINGS_KEY) || '{}');
-    return {
-      deepseekKey: typeof raw.deepseekKey === 'string' ? raw.deepseekKey : '',
-      geminiKey: typeof raw.geminiKey === 'string' ? raw.geminiKey : '',
-      enableRankLookup: raw.enableRankLookup !== false,
-    };
-  } catch {
-    return { deepseekKey: '', geminiKey: '', enableRankLookup: true };
   }
 }
 
@@ -155,7 +143,7 @@ export default function App() {
   const [aiBanner, setAiBanner] = useState('');
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
-  const [filterMode, setFilterMode] = useState<'all' | 'warnings' | 'ranked'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'warnings' | 'uncertain' | 'ranked'>('all');
   const [docTypeFilter, setDocTypeFilter] = useState('all');
   const [numbered, setNumbered] = useState(false);
   const [undo, setUndo] = useState<Citation[]>([]);
@@ -164,6 +152,12 @@ export default function App() {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<'guide' | 'settings' | null>(null);
   const [apiSettings, setApiSettings] = useState<CustomApiSettings>(loadApiSettings);
+  const [docxMeta, setDocxMeta] = useState<{
+    fileName: string;
+    notes: Array<{ number: number; source: 'footnote' | 'endnote' }>;
+  } | null>(null);
+  const [isDraggingDocx, setIsDraggingDocx] = useState(false);
+  const docxInputRef = useRef<HTMLInputElement>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem(THEME_KEY);
@@ -293,9 +287,7 @@ export default function App() {
   }, [history]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(API_SETTINGS_KEY, JSON.stringify(apiSettings));
-    } catch {}
+    saveApiSettings(apiSettings);
   }, [apiSettings]);
 
   useEffect(
@@ -320,6 +312,78 @@ export default function App() {
     if (window.innerWidth < 680) window.scrollTo(0, 0);
   };
 
+  const handleDocxFile = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith('.docx')) {
+      setError('请选择 .docx 格式的 Word 文档（不支持旧版 .doc）。');
+      return;
+    }
+    setError('');
+    setAiBanner('');
+    try {
+      const { parseDocxFootnotes } = await import('./services/docxFootnoteParser.js');
+      const parsed = await parseDocxFootnotes(await file.arrayBuffer());
+      if (!parsed.all.length) {
+        setError(`在「${file.name}」中未检测到脚注或尾注。`);
+        return;
+      }
+      const normalizedLines = parsed.all.map((note: any) => note.text.replace(/\s*\n+\s*/g, ' ').trim());
+      setInput(normalizedLines.join('\n'));
+      setDocxMeta({
+        fileName: file.name,
+        notes: parsed.all.map((note: any) => ({ number: note.number, source: note.source })),
+      });
+      const detail = [
+        parsed.stats.footnoteCount ? `${parsed.stats.footnoteCount} 条脚注` : '',
+        parsed.stats.endnoteCount ? `${parsed.stats.endnoteCount} 条尾注` : '',
+      ]
+        .filter(Boolean)
+        .join('、');
+      showToast(`已从 ${file.name} 导入 ${detail}`);
+    } catch (err) {
+      setError((err as Error).message || 'Word 脚注解析失败，请确认文件未加密或损坏。');
+    }
+  };
+
+  const auditOnly = () => {
+    const rawText = input;
+    if (!rawText.trim() || isLoading) return;
+    const lines = splitInputLines(rawText);
+    if (lines.length > 200) {
+      setError('单次最多审计 200 条文献，请分批处理。');
+      return;
+    }
+    setError('');
+    setAiBanner('');
+    const results: Citation[] = lines.map((line: string, index: number) => {
+      const audited = auditRawCitation(line, style);
+      const noteInfo = docxMeta && docxMeta.notes.length === lines.length ? docxMeta.notes[index] : undefined;
+      return {
+        id: crypto.randomUUID(),
+        original: line,
+        formatted: audited.text,
+        pubName: audited.pubName,
+        docType: audited.docType,
+        docTypeLabel: audited.docTypeLabel,
+        source: 'rules',
+        warnings: audited.warnings,
+        audit: audited.audit,
+        uncertainFields: audited.uncertainFields,
+        footnoteNumber: noteInfo?.number,
+        footnoteSource: noteInfo?.source,
+        style,
+        provider: AIProvider.LOCAL_ONLY,
+        timestamp: Date.now(),
+      };
+    });
+    addResults(results);
+    const issueTotal = results.filter((r) => !r.audit?.passed).length;
+    showToast(
+      issueTotal > 0
+        ? `已完成 ${results.length} 条引注审计，发现 ${issueTotal} 条需核对`
+        : `已完成 ${results.length} 条引注审计，全部符合规范`,
+    );
+  };
+
   const convert = async () => {
     const rawText = input;
     if (!rawText.trim() || isLoading) return;
@@ -342,21 +406,28 @@ export default function App() {
       );
       if (aiNotice && provider !== AIProvider.LOCAL_ONLY) setAiBanner(aiNotice);
       addResults(
-        items.map((result, index) => ({
-          id: crypto.randomUUID(),
-          original: lines[index],
-          formatted: result.text,
-          level: result.level,
-          pubName: result.pubName,
-          docType: result.docType,
-          docTypeLabel: result.docTypeLabel,
-          rankDetail: result.rankDetail,
-          source: result.source,
-          warnings: result.warnings,
-          style,
-          provider,
-          timestamp: Date.now(),
-        })),
+        items.map((result, index) => {
+          const noteInfo = docxMeta && docxMeta.notes.length === lines.length ? docxMeta.notes[index] : undefined;
+          return {
+            id: crypto.randomUUID(),
+            original: lines[index],
+            formatted: result.text,
+            level: result.level,
+            pubName: result.pubName,
+            docType: result.docType,
+            docTypeLabel: result.docTypeLabel,
+            rankDetail: result.rankDetail,
+            source: result.source,
+            warnings: result.warnings,
+            audit: result.audit,
+            uncertainFields: result.uncertainFields,
+            footnoteNumber: noteInfo?.number,
+            footnoteSource: noteInfo?.source,
+            style,
+            provider,
+            timestamp: Date.now(),
+          };
+        }),
       );
     } catch (err) {
       setError((err as Error).message || '转换失败，请稍后重试。');
@@ -404,7 +475,14 @@ export default function App() {
     return Array.from(labels);
   }, [history]);
 
-  const warningCount = useMemo(() => history.filter((item) => item.warnings?.length).length, [history]);
+  const warningCount = useMemo(
+    () => history.filter((item) => item.warnings?.length || item.audit?.issues?.length).length,
+    [history],
+  );
+  const uncertainCount = useMemo(
+    () => history.filter((item) => item.uncertainFields?.length || item.audit?.uncertainFields?.length).length,
+    [history],
+  );
   const rankedCount = useMemo(
     () => history.filter((item) => item.rankDetail?.tags?.length).length,
     [history],
@@ -413,7 +491,8 @@ export default function App() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return history.filter((item) => {
-      if (filterMode === 'warnings' && !item.warnings?.length) return false;
+      if (filterMode === 'warnings' && !(item.warnings?.length || item.audit?.issues?.length)) return false;
+      if (filterMode === 'uncertain' && !(item.uncertainFields?.length || item.audit?.uncertainFields?.length)) return false;
       if (filterMode === 'ranked' && !item.rankDetail?.tags?.length) return false;
       if (docTypeFilter !== 'all' && item.docTypeLabel !== docTypeFilter) return false;
       if (!q) return true;
@@ -440,6 +519,26 @@ export default function App() {
     const doc = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>法学引注导出</title></head><body style="max-width:760px;margin:32px auto;padding:0 20px;">${rows}</body></html>`;
     downloadFile(doc, 'html', 'text/html;charset=utf-8');
     showToast('已导出 Word 兼容 HTML 文件');
+  };
+
+  const exportAuditReport = () => {
+    const enriched = filtered.map((item) =>
+      item.audit
+        ? item
+        : {
+            ...item,
+            audit: auditCitation({
+              original: item.original,
+              formatted: item.formatted,
+              docType: item.docType,
+              style: item.style,
+              source: item.source || 'rules',
+            }),
+          },
+    );
+    const md = formatAuditReportMarkdown(enriched);
+    downloadFile(md, 'md', 'text/markdown;charset=utf-8');
+    showToast('已导出法学引注审计报告 (.md)');
   };
 
   const deduplicateHistory = () => {
@@ -477,13 +576,29 @@ export default function App() {
 
   const saveEdit = (id: string) => {
     if (!editingDraft.trim()) return;
+    const nextText = editingDraft.trim();
     setHistory((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, formatted: editingDraft.trim(), edited: true } : item,
-      ),
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const nextAudit = auditCitation({
+          original: item.original,
+          formatted: nextText,
+          docType: item.docType,
+          style: item.style,
+          source: 'rules',
+        });
+        return {
+          ...item,
+          formatted: nextText,
+          edited: true,
+          audit: nextAudit,
+          warnings: nextAudit.issues.map((issue: { message: string }) => issue.message),
+          uncertainFields: nextAudit.uncertainFields,
+        };
+      }),
     );
     setEditingId(null);
-    showToast('已保存引注修改');
+    showToast('已保存引注并重新审计');
   };
 
   const themeLabel =
@@ -581,16 +696,58 @@ export default function App() {
           {/* Left Studio Panel */}
           <section id="input-studio" className="surface-card input-studio" aria-label="文献输入">
             <div id="text-panel" role="tabpanel" aria-labelledby="text-tab" hidden={mode !== 'text'} className="studio-body">
-              <div className="input-shell">
+              <div
+                className={`input-shell ${isDraggingDocx ? 'dragging' : ''}`}
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes('Files')) {
+                    e.preventDefault();
+                    setIsDraggingDocx(true);
+                  }
+                }}
+                onDragLeave={() => setIsDraggingDocx(false)}
+                onDrop={(e) => {
+                  setIsDraggingDocx(false);
+                  const file = e.dataTransfer.files?.[0];
+                  if (file && file.name.toLowerCase().endsWith('.docx')) {
+                    e.preventDefault();
+                    void handleDocxFile(file);
+                  }
+                }}
+              >
+                <input
+                  ref={docxInputRef}
+                  type="file"
+                  accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handleDocxFile(file);
+                    e.target.value = '';
+                  }}
+                />
                 <div className="code-block-header">
                   <h2><label htmlFor="citation-input">原文</label></h2>
                   <div className="shell-actions">
+                    <button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => docxInputRef.current?.click()}
+                      title="直接导入 Word (.docx) 论文中的全部脚注与尾注"
+                    >
+                      <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden="true">
+                        <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Z" strokeLinejoin="round" />
+                        <path d="M14 2v5h5M9 13h6M9 17h4" strokeLinecap="round" />
+                      </svg>
+                      导入 Word
+                    </button>
                     <button aria-label={input.trim() ? '从剪贴板追加' : '从剪贴板粘贴'} disabled={isLoading} onClick={async () => {
                       const field = document.getElementById('citation-input') as HTMLTextAreaElement;
                       try {
                         const text = await navigator.clipboard.readText();
-                        if (text) setInput(prev => [prev.trim(), text].filter(Boolean).join('\n'));
-                        else showToast('剪贴板里没有文字');
+                        if (text) {
+                          setDocxMeta(null);
+                          setInput(prev => [prev.trim(), text].filter(Boolean).join('\n'));
+                        } else showToast('剪贴板里没有文字');
                       } catch { showToast('请在输入区手动粘贴'); }
                       field.focus();
                     }}>
@@ -602,6 +759,7 @@ export default function App() {
                     <select className="examples" aria-label={input.trim() ? '追加示例' : '填入示例'} value="" disabled={isLoading}
                       onChange={e => {
                         const key = e.target.value as keyof typeof PRESET_EXAMPLES;
+                        setDocxMeta(null);
                         setInput(prev => [prev.trim(), PRESET_EXAMPLES[key]].filter(Boolean).join('\n'));
                         setError('');
                         document.getElementById('citation-input')?.focus();
@@ -619,8 +777,15 @@ export default function App() {
                   className="citation-textarea"
                   value={input}
                   disabled={isLoading}
-                  onChange={(e) => { setInput(e.target.value); setAiBanner(''); setError(''); }}
-                  placeholder="每行输入一条文献"
+                  onChange={(e) => {
+                    setInput(e.target.value);
+                    setAiBanner('');
+                    setError('');
+                    if (docxMeta && splitInputLines(e.target.value).length !== docxMeta.notes.length) {
+                      setDocxMeta(null);
+                    }
+                  }}
+                  placeholder="每行输入一条文献，或拖入 Word (.docx) 文档提取脚注"
                   onKeyDown={(e) => {
                     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                       e.preventDefault();
@@ -631,9 +796,13 @@ export default function App() {
 
                 {input && (
                   <div className="input-status-bar">
-                    <span>{lineCount} 条</span>
+                    <span>
+                      {docxMeta ? `${docxMeta.fileName} · ` : ''}
+                      {lineCount} 条
+                    </span>
                     <button className="muted" disabled={isLoading} onClick={() => {
                       setInput('');
+                      setDocxMeta(null);
                       setError('');
                       setAiBanner('');
                     }}>清空输入</button>
@@ -653,15 +822,26 @@ export default function App() {
                 </div>
               )}
 
-              <button
-                type="button"
-                className="btn-primary generate-cta"
-                disabled={isLoading || !input.trim()}
-                onClick={() => void convert()}
-              >
-                {isLoading ? '正在转换…' : '转换引注'}
-                <kbd>⌘ ↵</kbd>
-              </button>
+              <div className="cta-row">
+                <button
+                  type="button"
+                  className="btn-secondary-sm audit-cta"
+                  disabled={isLoading || !input.trim()}
+                  onClick={auditOnly}
+                  title="不改写原文，逐条检查作者、年份、页码、刊名与斜体规则"
+                >
+                  仅审计原文
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary generate-cta"
+                  disabled={isLoading || !input.trim()}
+                  onClick={() => void convert()}
+                >
+                  {isLoading ? '正在转换…' : '转换并审计'}
+                  <kbd>⌘ ↵</kbd>
+                </button>
+              </div>
             </div>
 
             <div id="csl-panel" role="tabpanel" aria-labelledby="csl-tab" hidden={mode !== 'csl'} className="studio-body">
@@ -716,6 +896,7 @@ export default function App() {
                       case 'plain': void copyFormatted(buildExportLines(false), false); break;
                       case 'txt': downloadFile(buildExportLines(false).join('\n'), 'txt'); break;
                       case 'word': exportWordHtml(); break;
+                      case 'audit-report': exportAuditReport(); break;
                       case 'number': setNumbered(!numbered); break;
                       case 'dedup': deduplicateHistory(); break;
                     }
@@ -724,6 +905,7 @@ export default function App() {
                     <option value="plain" disabled={!filtered.length}>复制纯文本</option>
                     <option value="txt" disabled={!filtered.length}>下载 TXT</option>
                     <option value="word" disabled={!filtered.length}>下载 Word</option>
+                    <option value="audit-report" disabled={!filtered.length}>导出审计报告</option>
                     <option value="number">{numbered ? '去掉序号' : '添加序号'}</option>
                     {history.length > 1 && <option value="dedup">删除重复项</option>}
                   </select>
@@ -780,7 +962,16 @@ export default function App() {
                         className={`pill-chip sm warn ${filterMode === 'warnings' ? 'active' : ''}`}
                         onClick={() => setFilterMode((m) => (m === 'warnings' ? 'all' : 'warnings'))}
                       >
-                        待核对 ({warningCount})
+                        审计异常 ({warningCount})
+                      </button>
+                    )}
+                    {uncertainCount > 0 && (
+                      <button
+                        type="button"
+                        className={`pill-chip sm warn ${filterMode === 'uncertain' ? 'active' : ''}`}
+                        onClick={() => setFilterMode((m) => (m === 'uncertain' ? 'all' : 'uncertain'))}
+                      >
+                        字段待补 ({uncertainCount})
                       </button>
                     )}
                     {rankedCount > 0 && (
@@ -843,7 +1034,15 @@ export default function App() {
                 filtered.map((item, index) => {
                   const isEditing = editingId === item.id;
                   const isExpanded = expandedIds.has(item.id);
-                  const displayNum = numbered ? `〔${index + 1}〕` : String(index + 1).padStart(2, '0');
+                  const displayNum = item.footnoteNumber
+                    ? `注${item.footnoteNumber}`
+                    : numbered
+                    ? `〔${index + 1}〕`
+                    : String(index + 1).padStart(2, '0');
+                  const auditIssues = item.audit?.issues || [];
+                  const uncertainFields = item.uncertainFields || item.audit?.uncertainFields || [];
+                  const issueCount = auditIssues.length || item.warnings?.length || 0;
+                  const hasAuditError = Boolean(item.audit?.errorCount);
                   const uniqueRankTags = item.rankDetail?.tags?.length
                     ? Array.from(new Set(item.rankDetail.tags.map((t) => t.label))).map((label) => {
                         const matched = item.rankDetail!.tags.filter((t) => t.label === label);
@@ -858,11 +1057,11 @@ export default function App() {
 
                   return (
                     <article
-                      className={`citation-item ${item.warnings?.length ? 'has-warning' : ''}`}
+                      className={`citation-item ${issueCount ? 'has-warning' : ''}`}
                       key={item.id}
                     >
                       <div className="citation-main-row">
-                        <span className={`citation-idx ${numbered ? 'bracketed' : ''}`}>{displayNum}</span>
+                        <span className={`citation-idx ${numbered || item.footnoteNumber ? 'bracketed' : ''}`}>{displayNum}</span>
 
                         <div className="citation-body">
                           {isEditing ? (
@@ -912,13 +1111,23 @@ export default function App() {
                                 </span>
                               ))}
 
-                              {!!item.warnings?.length && (
+                              {issueCount > 0 && (
+                                <button
+                                  type="button"
+                                  className={`warning-pill ${hasAuditError ? 'is-error' : ''}`}
+                                  onClick={() => toggleExpand(item.id)}
+                                >
+                                  {hasAuditError ? `发现问题 (${issueCount})` : `待核对 (${issueCount})`}
+                                </button>
+                              )}
+
+                              {uncertainFields.length > 0 && (
                                 <button
                                   type="button"
                                   className="warning-pill"
                                   onClick={() => toggleExpand(item.id)}
                                 >
-                                  待核对 ({item.warnings.length})
+                                  待补字段 ({uncertainFields.length})
                                 </button>
                               )}
                             </div>
@@ -950,7 +1159,7 @@ export default function App() {
                                 className={`card-action-btn ${isExpanded ? 'active' : ''}`}
                                 onClick={() => toggleExpand(item.id)}
                               >
-                                {isExpanded ? '收起原文' : '查看原文'}
+                                {isExpanded ? '收起详情' : '审计与原文'}
                               </button>
                               <button
                                 type="button"
@@ -973,12 +1182,35 @@ export default function App() {
                                 <span>原始文献</span>
                                 <span>{STYLE_LABELS[item.style]}</span>
                               </div>
-                              {!!item.warnings?.length && (
+                              {auditIssues.length > 0 ? (
                                 <ul className="drawer-warnings">
-                                  {item.warnings.map((w, wi) => (
-                                    <li key={wi}>{w}</li>
+                                  {auditIssues.map((issue, wi) => (
+                                    <li key={wi} className={issue.severity === 'error' ? 'issue-error' : ''}>
+                                      <strong>[{issue.categoryLabel}]</strong> {issue.message}
+                                      {issue.suggestion ? `（${issue.suggestion}）` : ''}
+                                    </li>
                                   ))}
                                 </ul>
+                              ) : (
+                                !!item.warnings?.length && (
+                                  <ul className="drawer-warnings">
+                                    {item.warnings.map((w, wi) => (
+                                      <li key={wi}>{w}</li>
+                                    ))}
+                                  </ul>
+                                )
+                              )}
+                              {uncertainFields.length > 0 && (
+                                <div className="drawer-uncertain">
+                                  <span className="drawer-uncertain-title">不确定字段（未自动补全）</span>
+                                  <ul>
+                                    {uncertainFields.map((uf, ui) => (
+                                      <li key={ui}>
+                                        <strong>{uf.label}</strong> · {uf.reason}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
                               )}
                               <pre className="drawer-pre">{item.original}</pre>
                             </div>

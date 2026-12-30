@@ -1,3 +1,40 @@
+export type AuditCategory =
+  | 'author'
+  | 'year'
+  | 'page'
+  | 'journal'
+  | 'italic'
+  | 'punctuation'
+  | 'case_law'
+  | 'uncertainty'
+  | 'fabrication';
+
+export type AuditSeverity = 'error' | 'warning' | 'info';
+
+export interface AuditIssue {
+  category: AuditCategory;
+  categoryLabel: string;
+  severity: AuditSeverity;
+  message: string;
+  suggestion?: string;
+}
+
+export interface UncertainField {
+  field: string;
+  label: string;
+  reason: string;
+}
+
+export interface CitationAuditResult {
+  passed: boolean;
+  errorCount: number;
+  warningCount: number;
+  issues: AuditIssue[];
+  uncertainFields: UncertainField[];
+}
+
+export type KeyStorageMode = 'session' | 'memory' | 'local';
+
 export interface Citation {
   id: string;
   original: string;
@@ -15,6 +52,10 @@ export interface Citation {
   timestamp: number;
   source?: 'csl' | 'rules' | 'ai' | 'fallback';
   warnings?: string[];
+  audit?: CitationAuditResult;
+  uncertainFields?: UncertainField[];
+  footnoteNumber?: number;
+  footnoteSource?: 'footnote' | 'endnote';
   edited?: boolean;
 }
 
@@ -39,6 +80,7 @@ export interface CustomApiSettings {
   deepseekKey: string;
   geminiKey: string;
   enableRankLookup: boolean;
+  keyStorageMode: KeyStorageMode;
 }
 
 export enum TargetLanguage {

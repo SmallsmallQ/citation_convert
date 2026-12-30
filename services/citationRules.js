@@ -74,6 +74,7 @@ export const normalizeZhPunctuation = (text) => {
       .replace(/月\s+(\d)/g, "月$1")
       .replace(/(\d)\s+日/g, "$1日")
       .replace(/第\s+(\d+)/g, "第$1")
+      .replace(/(\d)\s+期/g, "$1期")
       .replace(/(\d)\s+号/g, "$1号")
       .replace(/(\d)\s+页/g, "$1页")
       .replace(/GB\/T\s+/g, "GB/T ")
@@ -394,7 +395,7 @@ export const detectCitationRule = (raw) => {
     return makeResult(DOC_TYPES.JOURNAL_ARTICLE, "high", "命中中文期刊文章格式", extractQuotedContainer(text));
   }
 
-  if (/出版社\d{4}年版/.test(text) || /《.+》\((第?\d+版|第\d+版)\)/.test(text) || parseCnkiBook(text)) {
+  if (/(?:出版社|印书馆|书局|书店)\d{4}年版/.test(text) || /《.+》\((第?\d+版|第\d+版)\)/.test(text) || parseCnkiBook(text)) {
     return makeResult(DOC_TYPES.BOOK, "high", "命中中文图书格式", extractPublisher(text));
   }
 

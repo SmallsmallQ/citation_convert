@@ -10,17 +10,19 @@ import {
 } from "../constants";
 import {
   AIProvider,
+  CitationAuditResult,
   CitationDocType,
   CitationStyle,
   CustomApiSettings,
   TargetLanguage,
+  UncertainField,
 } from "../types";
+import { auditCitation } from "./citationAudit.js";
 import {
   basicNormalizeFallback,
   detectCitationRule,
   DOC_TYPE_LABELS as RULE_DOC_TYPE_LABELS,
   formatCitationByRules,
-  getRuleWarnings,
   splitInputLines,
 } from "./citationRules.js";
 import { fetchPublicationRank, shouldLookupPublicationRank } from "./easyScholarService";
@@ -66,6 +68,7 @@ interface FormattedCitation {
   docType: CitationDocType;
   docTypeLabel: string;
   source: "rules" | "ai" | "fallback";
+  aiUncertainFields?: UncertainField[];
 }
 
 export interface CitationProcessResult {
@@ -76,6 +79,8 @@ export interface CitationProcessResult {
   docTypeLabel: string;
   source: "rules" | "ai" | "fallback";
   warnings: string[];
+  audit: CitationAuditResult;
+  uncertainFields: UncertainField[];
   rankDetail: {
     tags: Array<{ label: string; value: string; type: string }>;
     isNegative?: boolean;
@@ -114,6 +119,18 @@ const geminiFormattingSchema = {
       pubName: { type: Type.STRING },
       docType: { type: Type.STRING },
       docTypeLabel: { type: Type.STRING },
+      uncertainFields: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            field: { type: Type.STRING },
+            label: { type: Type.STRING },
+            reason: { type: Type.STRING },
+          },
+          required: ["field", "reason"],
+        },
+      },
     },
     required: ["index", "text", "pubName", "docType"],
   },
@@ -290,7 +307,8 @@ ${JSON.stringify(entries, null, 2)}
   - pubName: 最终用于来源识别的名称；没有就填空字符串
   - docType: 复写输入中的 docType
   - docTypeLabel: 复写或规范化后的中文类型名
-- 不要编造作者、刊名、法院、案号、文号、页码、年份。
+  - uncertainFields: 数组，列出原文缺失或无法确认的文献字段，每项含 { "field": "字段英文键", "label": "中文名", "reason": "不确定原因" }；全部字段明确时返回空数组 []
+- 严禁编造或补全作者、刊名、法院、案号、文号、页码、年份、期号或出版社；缺失字段宁可原样保留或用 [待补：字段名] 占位，并在 uncertainFields 中写明。
 - 微信公众号文章默认不附链接，除非输入本身明确保留且链接并不冗长。
 - 规范性文件文号中的年份统一用〔〕。
 - 裁判文书统一写成“法院名称 + 案号 + 文书类型”。
@@ -337,6 +355,16 @@ const mergeFormattedResults = (entries: ClassifiedCitation[], aiResults: any[]):
     const pubName = typeof ai?.pubName === "string" && ai.pubName.trim() ? ai.pubName.trim() : entry.pubName;
     const docType = isCitationDocType(ai?.docType) ? ai.docType : entry.docType;
 
+    const aiUncertainFields: UncertainField[] = Array.isArray(ai?.uncertainFields)
+      ? ai.uncertainFields
+          .filter((item: any) => item && typeof item.field === "string" && typeof item.reason === "string")
+          .map((item: any) => ({
+            field: item.field.trim(),
+            label: typeof item.label === "string" && item.label.trim() ? item.label.trim() : item.field.trim(),
+            reason: item.reason.trim(),
+          }))
+      : [];
+
     return {
       index: entry.index,
       original: entry.original,
@@ -349,6 +377,7 @@ const mergeFormattedResults = (entries: ClassifiedCitation[], aiResults: any[]):
         typeof ai?.docTypeLabel === "string" && ai.docTypeLabel.trim()
           ? ai.docTypeLabel.trim()
           : entry.docTypeLabel,
+      aiUncertainFields,
     };
   });
 };
@@ -528,7 +557,15 @@ export const processCitationBatch = async (
     formatted.map(async (entry) => {
       const shouldLookup = enableRank && shouldLookupPublicationRank(entry.docType, entry.pubName);
       const official = shouldLookup ? await fetchPublicationRank(entry.pubName) : { tags: [], isNegative: false };
-      const warnings = getRuleWarnings(entry.original, entry.text, entry.docType, style, entry.source);
+      const audit: CitationAuditResult = auditCitation({
+        original: entry.original,
+        formatted: entry.text,
+        docType: entry.docType,
+        style,
+        source: entry.source,
+        aiUncertainFields: entry.aiUncertainFields,
+      });
+      const warnings = audit.issues.map((issue) => issue.message);
 
       return {
         text: entry.text,
@@ -538,6 +575,8 @@ export const processCitationBatch = async (
         docTypeLabel: entry.docTypeLabel,
         source: entry.source,
         warnings,
+        audit,
+        uncertainFields: audit.uncertainFields,
         rankDetail: {
           tags: official.tags,
           isNegative: official.isNegative || Boolean(entry.level?.includes("风险") || entry.level?.includes("负面")),

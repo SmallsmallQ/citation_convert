@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CustomApiSettings } from '../types';
+import { CustomApiSettings, KeyStorageMode } from '../types';
 
 interface ApiSettingsModalProps {
   open: boolean;
@@ -7,6 +7,12 @@ interface ApiSettingsModalProps {
   onSave: (next: CustomApiSettings) => void;
   onClose: () => void;
 }
+
+const STORAGE_MODE_OPTIONS: Array<{ value: KeyStorageMode; label: string }> = [
+  { value: 'session', label: '仅本次标签页会话有效（关闭即清除，推荐）' },
+  { value: 'memory', label: '仅保存在内存（刷新页面即清除）' },
+  { value: 'local', label: '记住在当前浏览器（仅限个人设备）' },
+];
 
 export default function ApiSettingsModal({ open, settings, onSave, onClose }: ApiSettingsModalProps) {
   const [draft, setDraft] = useState<CustomApiSettings>(settings);
@@ -32,6 +38,7 @@ export default function ApiSettingsModal({ open, settings, onSave, onClose }: Ap
       deepseekKey: draft.deepseekKey.trim(),
       geminiKey: draft.geminiKey.trim(),
       enableRankLookup: draft.enableRankLookup,
+      keyStorageMode: draft.keyStorageMode,
     });
     onClose();
   };
@@ -57,7 +64,7 @@ export default function ApiSettingsModal({ open, settings, onSave, onClose }: Ap
             <input
               type="password"
               autoComplete="off"
-              placeholder="选填，留空使用默认接口"
+              placeholder="留空则使用服务端代理接口"
               value={draft.deepseekKey}
               onChange={(e) => setDraft((prev) => ({ ...prev, deepseekKey: e.target.value }))}
             />
@@ -68,11 +75,31 @@ export default function ApiSettingsModal({ open, settings, onSave, onClose }: Ap
             <input
               type="password"
               autoComplete="off"
-              placeholder="选填，留空使用默认接口"
+              placeholder="留空则使用默认接口"
               value={draft.geminiKey}
               onChange={(e) => setDraft((prev) => ({ ...prev, geminiKey: e.target.value }))}
             />
           </label>
+
+          <label className="field-block">
+            <span className="field-label">密钥保存策略</span>
+            <select
+              value={draft.keyStorageMode}
+              onChange={(e) =>
+                setDraft((prev) => ({ ...prev, keyStorageMode: e.target.value as KeyStorageMode }))
+              }
+            >
+              {STORAGE_MODE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <p className="settings-hint">
+            自填密钥仅用于浏览器直连模型接口。公共电脑建议使用「仅本次标签页会话有效」或「仅保存在内存」，避免密钥滞留在本地存储。
+          </p>
 
           <label className="checkbox-row">
             <input
@@ -88,9 +115,16 @@ export default function ApiSettingsModal({ open, settings, onSave, onClose }: Ap
           <button
             type="button"
             className="btn-ghost-sm"
-            onClick={() => setDraft({ deepseekKey: '', geminiKey: '', enableRankLookup: true })}
+            onClick={() =>
+              setDraft({
+                deepseekKey: '',
+                geminiKey: '',
+                enableRankLookup: true,
+                keyStorageMode: 'session',
+              })
+            }
           >
-            恢复默认
+            清除密钥并恢复默认
           </button>
           <div className="modal-footer-actions">
             <button type="button" className="btn-secondary-sm" onClick={onClose}>取消</button>

@@ -2,5 +2,11 @@
 .env.local
 .env.*.local
 .cache/
+.DS_Store
+.vite/
+coverage/
 data/
+dist/
 node_modules/
+*.log
+

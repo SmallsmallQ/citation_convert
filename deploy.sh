@@ -62,10 +62,8 @@ export RSYNC_RSH="ssh ${SSH_OPTS}"
 printf "\033[1;34m==> 法学引注转换工作台 · 一键部署 (%s -> %s:%s)\033[0m\n" "$MODE" "$REMOTE_HOST" "$REMOTE_DIR"
 
 if [[ "$SKIP_VERIFY" -eq 0 ]]; then
-  echo "==> [校验] 运行本地样例、CSL 与缓存回归测试..."
-  npm run verify-samples
-  npm run verify-csl
-  npm run verify-cache
+  echo "==> [校验] 运行全量回归测试与类型检查..."
+  npm test
 fi
 
 # shellcheck disable=SC2086
