@@ -55,6 +55,57 @@ function loadHistory(): Citation[] {
   }
 }
 
+type RankPillTone = 'negative' | 'tier-top' | 'tier-core' | 'tier-muted';
+
+const RANK_PRIORITY: Record<string, { order: number; tone: RankPillTone }> = {
+  预警期刊: { order: 1, tone: 'negative' },
+  华政负面: { order: 2, tone: 'negative' },
+  CLSCI: { order: 10, tone: 'tier-top' },
+  SSCI: { order: 11, tone: 'tier-top' },
+  SCI: { order: 12, tone: 'tier-top' },
+  南大核心: { order: 20, tone: 'tier-core' },
+  CSSCI: { order: 20, tone: 'tier-core' },
+  法C扩: { order: 22, tone: 'tier-core' },
+  法C集: { order: 23, tone: 'tier-core' },
+  CSSCI集刊: { order: 24, tone: 'tier-core' },
+  北大核心: { order: 25, tone: 'tier-core' },
+  CSCD: { order: 30, tone: 'tier-muted' },
+  科技核心: { order: 31, tone: 'tier-muted' },
+  EI: { order: 32, tone: 'tier-muted' },
+  IF: { order: 35, tone: 'tier-muted' },
+};
+
+function getOrderedRankTags(
+  tags?: Array<{ label: string; value: string; type: string }>,
+): Array<{ label: string; tone: RankPillTone }> {
+  if (!tags?.length) return [];
+
+  // Deduplicate synonymous CSSCI / 南大核心 tags (keep 南大核心 when both appear)
+  const rawLabels = Array.from(new Set(tags.map((t) => t.label)));
+  const hasNjuCore = rawLabels.includes('南大核心');
+  const dedupedLabels = rawLabels.filter((label) => !(hasNjuCore && label === 'CSSCI'));
+
+  return dedupedLabels
+    .map((label) => {
+      const matched = tags.filter((t) => t.label === label);
+      const isNegative = matched.some((t) => t.type === 'negative');
+      const isLegalCore = matched.some((t) => t.type === 'legal_core');
+      const preset = RANK_PRIORITY[label];
+
+      let tone: RankPillTone = preset?.tone || (isLegalCore ? 'tier-core' : 'tier-muted');
+      let order = preset?.order ?? (isLegalCore ? 26 : 40);
+
+      if (isNegative) {
+        tone = 'negative';
+        order = Math.min(order, 5);
+      }
+
+      return { label, tone, order };
+    })
+    .sort((a, b) => a.order - b.order)
+    .map(({ label, tone }) => ({ label, tone }));
+}
+
 const cleanPlainText = (text: string) => text.replace(/\*([^*]+)\*/g, '$1');
 
 const escapeHtml = (str: string) =>
@@ -1043,17 +1094,7 @@ export default function App() {
                   const uncertainFields = item.uncertainFields || item.audit?.uncertainFields || [];
                   const issueCount = auditIssues.length || item.warnings?.length || 0;
                   const hasAuditError = Boolean(item.audit?.errorCount);
-                  const uniqueRankTags = item.rankDetail?.tags?.length
-                    ? Array.from(new Set(item.rankDetail.tags.map((t) => t.label))).map((label) => {
-                        const matched = item.rankDetail!.tags.filter((t) => t.label === label);
-                        const tone = matched.some((t) => t.type === 'negative')
-                          ? 'negative'
-                          : matched.some((t) => t.type === 'legal_core')
-                          ? 'legal-core'
-                          : 'standard';
-                        return { label, tone };
-                      })
-                    : [];
+                  const uniqueRankTags = getOrderedRankTags(item.rankDetail?.tags);
 
                   return (
                     <article

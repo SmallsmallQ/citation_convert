@@ -12,6 +12,8 @@
   --warning:#964900;
   --warning-bg:#fff1d9;
   --danger:#c3302b;
+  --core:#166534;
+  --core-bg:#e8f6ee;
   --shadow:0 2px 5px #16182804,0 12px 36px #181c3006;
   font: 16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
 }
@@ -29,6 +31,8 @@
   --warning:#ffc777;
   --warning-bg:#493522;
   --danger:#ff938d;
+  --core:#7ee2a8;
+  --core-bg:#1c3628;
   --shadow:none;
 }
 * {box-sizing:border-box}
@@ -274,9 +278,11 @@ input[type=checkbox] {width:17px;height:17px;accent-color:var(--action)}
   .results-top-actions button {padding-inline:5px}
 }
 .meta-badges {flex-wrap:wrap;gap:5px 8px}
-.rank-pill {white-space:nowrap;font-size:12px;line-height:20px;padding-inline:6px;background:var(--control);border-radius:6px}
-.rank-pill.legal-core {font-weight:600;color:var(--ink)}
-.rank-pill.negative {background:var(--warning-bg);color:var(--warning)}
+.rank-pill {white-space:nowrap;font-size:12px;line-height:20px;padding-inline:7px;background:var(--control);color:var(--secondary);border-radius:6px}
+.rank-pill.tier-top {background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent);font-weight:600}
+.rank-pill.tier-core {background:var(--core-bg);color:var(--core);font-weight:550}
+.rank-pill.tier-muted {background:var(--control);color:var(--secondary)}
+.rank-pill.negative {background:color-mix(in srgb,var(--danger) 13%,transparent);color:var(--danger);font-weight:600}
 .input-shell.dragging {background:var(--control);border-radius:12px;padding:6px;margin:-6px}
 .cta-row {display:grid;grid-template-columns:auto 1fr;gap:8px;flex:none}
 .audit-cta {height:44px;border-radius:14px;padding:0 16px;font-size:15px;color:var(--ink)}
